@@ -1,0 +1,11 @@
+use std::path::PathBuf;
+
+use clap::Subcommand;
+
+#[derive(Subcommand)]
+pub enum Command {
+    Svg {
+        #[arg(default_value = "wig.svg")]
+        path: PathBuf,
+    },
+}

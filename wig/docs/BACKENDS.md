@@ -15,3 +15,6 @@ Two backends keep the tree from quietly becoming a GTK wrapper.
 
 One trap found already: `GtkFixed` does not paint a CSS background, so a Box
 emits a styled `GtkBox` wrapping a `GtkFixed` that holds the children.
+
+Text sits within a pixel between the two: GTK hints glyphs and librsvg does
+not. Position, size, and colour match exactly.
