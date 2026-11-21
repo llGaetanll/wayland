@@ -12,4 +12,8 @@ pub enum Command {
         #[arg(default_value = "compare")]
         dir: PathBuf,
     },
+    Animate {
+        #[arg(default_value = "animate")]
+        dir: PathBuf,
+    },
 }
