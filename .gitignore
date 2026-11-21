@@ -4,3 +4,6 @@
 
 # Cargo build output for eww-state.
 eww-state/target/
+
+# Cargo build output for wig.
+wig/target/

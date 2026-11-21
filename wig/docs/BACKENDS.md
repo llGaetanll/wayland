@@ -12,3 +12,6 @@ now.
 - styles → GTK CSS
 
 Two backends keep the tree from quietly becoming a GTK wrapper.
+
+One trap found already: `GtkFixed` does not paint a CSS background, so a Box
+emits a styled `GtkBox` wrapping a `GtkFixed` that holds the children.
