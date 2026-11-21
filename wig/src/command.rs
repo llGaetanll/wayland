@@ -8,4 +8,8 @@ pub enum Command {
         #[arg(default_value = "wig.svg")]
         path: PathBuf,
     },
+    Compare {
+        #[arg(default_value = "compare")]
+        dir: PathBuf,
+    },
 }

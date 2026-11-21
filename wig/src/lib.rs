@@ -1,8 +1,11 @@
 mod backend;
 mod color;
+mod compare;
+mod comparison;
 mod defaults;
 mod element;
 mod gtk_backend;
+mod gtk_image;
 mod node;
 mod position;
 mod style;
@@ -11,12 +14,15 @@ mod svg_backend;
 
 pub use crate::backend::Backend;
 pub use crate::color::Color;
+pub use crate::compare::compare;
+pub use crate::comparison::Comparison;
 pub use crate::defaults::FONT_ASCENT;
 pub use crate::defaults::FONT_FAMILY;
 pub use crate::defaults::FONT_SIZE;
 pub use crate::defaults::TEXT_COLOR;
 pub use crate::element::Element;
 pub use crate::gtk_backend::GtkBackend;
+pub use crate::gtk_image::to_png;
 pub use crate::node::Node;
 pub use crate::position::Position;
 pub use crate::style::Style;

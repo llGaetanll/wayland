@@ -18,3 +18,8 @@ emits a styled `GtkBox` wrapping a `GtkFixed` that holds the children.
 
 Text sits within a pixel between the two: GTK hints glyphs and librsvg does
 not. Position, size, and colour match exactly.
+
+`wig compare <dir>` renders a tree through both backends and writes `gtk.png`,
+`svg.png`, `svg.svg`, and a `diff.png` marking every pixel that differs. GTK is
+drawn into a `GtkOffscreenWindow`, so the check needs no compositor, no
+screenshot, and no window to be found on screen.
