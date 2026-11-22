@@ -3,6 +3,7 @@ pub mod definition;
 pub mod error;
 pub mod expr;
 pub mod lexer;
+pub mod operator;
 pub mod parameter;
 pub mod parser;
 pub mod program;

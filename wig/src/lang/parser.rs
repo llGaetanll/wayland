@@ -2,6 +2,7 @@ use crate::lang::definition::Definition;
 use crate::lang::error::Error;
 use crate::lang::expr::Expr;
 use crate::lang::expr::Kind;
+use crate::lang::operator::Operator;
 use crate::lang::parameter::Parameter;
 use crate::lang::span::Span;
 use crate::lang::spanned::Spanned;
@@ -140,29 +141,71 @@ impl Parser {
             return self.binding();
         }
 
+        self.sum()
+    }
+
+    fn sum(&mut self) -> Result<Expr, Error> {
+        let mut left = self.product()?;
+
+        loop {
+            let operator = match self.peek() {
+                Some(Token::Plus) => Operator::Add,
+                Some(Token::Minus) => Operator::Subtract,
+                _ => return Ok(left),
+            };
+
+            let span = self.span();
+            self.at += 1;
+            left = binary(operator, left, self.product()?, span);
+        }
+    }
+
+    fn product(&mut self) -> Result<Expr, Error> {
+        let mut left = self.negated()?;
+
+        loop {
+            let operator = match self.peek() {
+                Some(Token::Star) => Operator::Multiply,
+                Some(Token::Slash) => Operator::Divide,
+                _ => return Ok(left),
+            };
+
+            let span = self.span();
+            self.at += 1;
+            left = binary(operator, left, self.negated()?, span);
+        }
+    }
+
+    fn negated(&mut self) -> Result<Expr, Error> {
+        let span = self.span();
+
+        if self.eat(&Token::Minus) {
+            return Ok(Expr {
+                kind: Kind::Negate(Box::new(self.negated()?)),
+                span,
+            });
+        }
+
         self.applied()
     }
 
     fn applied(&mut self) -> Result<Expr, Error> {
-        let span = self.span();
-        let function = self.atom()?;
-        let mut arguments = Vec::new();
+        let mut left = self.atom()?;
 
         while self.starts_atom() {
-            arguments.push(self.atom()?);
+            let span = self.span();
+            let argument = self.atom()?;
+
+            left = Expr {
+                kind: Kind::Apply {
+                    function: Box::new(left),
+                    argument: Box::new(argument),
+                },
+                span,
+            };
         }
 
-        if arguments.is_empty() {
-            return Ok(function);
-        }
-
-        Ok(Expr {
-            kind: Kind::Call {
-                function: Box::new(function),
-                arguments,
-            },
-            span,
-        })
+        Ok(left)
     }
 
     fn starts_atom(&self) -> bool {
@@ -366,5 +409,16 @@ impl Parser {
                 .peek()
                 .map_or_else(|| "the end of the file".to_owned(), Token::to_string),
         })
+    }
+}
+
+fn binary(operator: Operator, left: Expr, right: Expr, span: Span) -> Expr {
+    Expr {
+        kind: Kind::Binary {
+            operator,
+            left: Box::new(left),
+            right: Box::new(right),
+        },
+        span,
     }
 }

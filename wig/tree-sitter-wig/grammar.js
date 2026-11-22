@@ -50,10 +50,21 @@ module.exports = grammar({
     type_field: ($) =>
       seq(field("name", $.identifier), "::", field("type", $._type)),
 
-    _expression: ($) => choice($._atom, $.application, $.let_expression),
+    _expression: ($) =>
+      choice($._operand, $.binary_expression, $.let_expression),
+
+    _operand: ($) => choice($._atom, $.application, $.unary_expression),
+
+    binary_expression: ($) =>
+      choice(
+        prec.left(1, seq($._expression, choice("+", "-"), $._expression)),
+        prec.left(2, seq($._expression, choice("*", "/"), $._expression)),
+      ),
+
+    unary_expression: ($) => prec(3, seq("-", $._operand)),
 
     application: ($) =>
-      prec.left(seq(field("function", $._atom), repeat1($._atom))),
+      prec.left(4, seq(field("function", $._atom), repeat1($._atom))),
 
     let_expression: ($) =>
       seq(

@@ -19,10 +19,15 @@ let panel { id, width, height } cs =
 
 let main :: Node
 let main =
-    panel { id = "card", width = 320, height = 200 } [
-        swatch  { id = "swatch",    fill = accent, at = { x = 24, y = 24 } },
-        label   { id = "title",  content = "wig",  at = { x = 24, y = 104 } },
-        divider { id = "rule",     width = 272,    at = { x = 24, y = 134 } } ]
+    let margin = 24 in
+    let width = 320 in
+    panel { id = "card", width, height = 200 } [
+        swatch { id = "swatch", fill = theme.accent,
+                 at = { x = margin, y = margin } },
+        label { id = "title", content = "wig",
+                at = { x = margin, y = 104 } },
+        divider { id = "rule", width = width - margin * 2,
+                  at = { x = margin, y = 134 } } ]
 ```
 
 Attributes are a record, not positional arguments, because an element has many
@@ -37,8 +42,24 @@ passes one argument rather than two. A palette is therefore one record a
 component can take whole, instead of loose definitions it has to name one by
 one. There are no tuples: a position is `{ x = 24, y = 24 }`, so one accessor
 reaches everything a program can hold. A tuple would have needed a second kind
-of accessor to serve one field, and `at.x` is what arithmetic will derive a
-layout from.
+of accessor to serve one field, while `at.x` is what arithmetic derives a
+position from.
+
+Arithmetic is `+ - * /` on numbers. Multiplication binds tighter than
+addition, a level runs left to right, and parentheses override both.
+Application binds tighter than every operator, so `half 20 + 4` is
+`(half 20) + 4`: an operator takes values, and application is what makes one.
+There is one number type and no operator is overloaded — `+` is
+`Num -> Num -> Num` and nothing else — which keeps type classes out of the
+language.
+
+A `-` where a value is expected negates, as in `{ x = -4 }` or `2 - -3`. In
+argument position it cannot: nothing in the grammar depends on whitespace, so
+`half 20 -1` is the same tokens as `half 20 - 1` and both are subtraction.
+`half (-1)` says the other thing. Haskell reads it the same way, for the same
+reason.
+
+Dividing by zero is an error with a line and a column rather than an infinity.
 
 Children are the second argument, an ordinary list. There is no block syntax
 and no indentation rule: the formatting above is a convention a formatter can
@@ -58,9 +79,10 @@ UI language writes far more colours than comments.
 `let name = value in body` is the same keyword inside an expression, told
 apart by the `in`, and costs the grammar nothing.
 
-Present: records, field access, lists, application, `let .. in`.
-Absent: state, effects, pattern matching, conditionals, arithmetic, imports,
-lambdas, tuples, and any way to pipe.
+Present: records, field access, lists, arithmetic, application, `let .. in`.
+Absent: state, effects, pattern matching, conditionals, imports, lambdas,
+tuples, partial application, and any way to pipe. Types parse and are
+discarded: nothing is checked yet.
 
 `tree-sitter-wig/install.sh` builds the parser and points neovim at it without
 writing anything into the neovim config.
@@ -72,9 +94,8 @@ cannot do is a language feature:
 
 - **Imports.** A file cannot use another file's definitions, which is why a
   directory is concatenated. This is the one that hurts now.
-- **Arithmetic.** No `+` or `-`, so nothing can be derived: every size and
-  position is a literal, and a component cannot place its own children
-  relative to itself. Positions are records now, so `at.x` is there waiting
-  for it.
-- **Layout.** Every child is placed by hand, so components take `x` and `y`
-  arguments that a layout would own instead.
+- **Type aliases.** `{ x :: Num, y :: Num }` is written out at every
+  signature that takes a position.
+- **Layout.** Every child is placed by hand, so components take an `at` that a
+  layout would own instead. Arithmetic made the margins derive from one
+  another, which is as far as placing things by hand can go.

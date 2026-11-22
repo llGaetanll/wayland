@@ -1,4 +1,5 @@
 use crate::color::Color;
+use crate::lang::operator::Operator;
 use crate::lang::span::Span;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -19,10 +20,16 @@ pub enum Kind {
         record: Box<Expr>,
         name: String,
     },
-    Call {
+    Apply {
         function: Box<Expr>,
-        arguments: Vec<Expr>,
+        argument: Box<Expr>,
     },
+    Binary {
+        operator: Operator,
+        left: Box<Expr>,
+        right: Box<Expr>,
+    },
+    Negate(Box<Expr>),
     Let {
         name: String,
         value: Box<Expr>,

@@ -6,6 +6,7 @@ use crate::lang::error::Error;
 use crate::lang::expr::Expr;
 use crate::lang::expr::Kind;
 use crate::lang::lexer::Lexer;
+use crate::lang::operator::Operator;
 use crate::lang::parameter::Parameter;
 use crate::lang::parser::Parser;
 use crate::lang::span::Span;
@@ -96,10 +97,43 @@ impl Program {
                 result
             }
             Kind::Field { record, name } => self.field(record, name, expr.span, locals, running),
-            Kind::Call {
-                function,
-                arguments,
-            } => self.call(function, arguments, expr.span, locals, running),
+            Kind::Apply { .. } => {
+                let mut arguments = Vec::new();
+                let function = spine(expr, &mut arguments);
+
+                self.call(function, &arguments, expr.span, locals, running)
+            }
+            Kind::Binary {
+                operator,
+                left,
+                right,
+            } => {
+                let left = self.number(left, locals, running)?;
+                let right = self.number(right, locals, running)?;
+
+                if *operator == Operator::Divide && right == 0.0 {
+                    return Err(Error::DivideByZero { span: expr.span });
+                }
+
+                Ok(Value::Number(operator.apply(left, right)))
+            }
+            Kind::Negate(inner) => Ok(Value::Number(-self.number(inner, locals, running)?)),
+        }
+    }
+
+    fn number(
+        &self,
+        expr: &Expr,
+        locals: &mut Vec<(String, Value)>,
+        running: &mut Vec<String>,
+    ) -> Result<f64, Error> {
+        match self.eval(expr, locals, running)? {
+            Value::Number(number) => Ok(number),
+            found => Err(Error::WrongType {
+                span: expr.span,
+                wanted: "a number",
+                found: found.name(),
+            }),
         }
     }
 
@@ -184,7 +218,7 @@ impl Program {
     fn call(
         &self,
         function: &Expr,
-        arguments: &[Expr],
+        arguments: &[&Expr],
         span: Span,
         locals: &mut Vec<(String, Value)>,
         running: &mut Vec<String>,
@@ -193,7 +227,10 @@ impl Program {
             return Err(Error::NotCallable { span });
         };
 
-        let values = self.each(arguments, locals, running)?;
+        let values = arguments
+            .iter()
+            .map(|argument| self.eval(argument, locals, running))
+            .collect::<Result<Vec<Value>, Error>>()?;
 
         if let Some(element_name) = ELEMENTS.iter().find(|element| **element == name) {
             return self.build(element_name, values, span);
@@ -254,6 +291,18 @@ impl Program {
                 found: found.name(),
             }),
         }
+    }
+}
+
+fn spine<'a>(expr: &'a Expr, arguments: &mut Vec<&'a Expr>) -> &'a Expr {
+    match &expr.kind {
+        Kind::Apply { function, argument } => {
+            let head = spine(function, arguments);
+            arguments.push(argument);
+
+            head
+        }
+        _ => expr,
     }
 }
 
@@ -422,6 +471,87 @@ mod tests {
         );
 
         assert_eq!(program.node("main").expect("the tree builds").id, "root");
+    }
+
+    #[test]
+    fn multiplication_binds_tighter_than_addition_and_parentheses_win() {
+        let program = parse(
+            r#"
+            let main :: Node
+            let main = box { id = "root", width = 2 + 3 * 4, height = (2 + 3) * 4 }
+            "#,
+        );
+
+        let tree = program.node("main").expect("the tree builds");
+
+        assert_eq!(tree.style.width, Some(14.0));
+        assert_eq!(tree.style.height, Some(20.0));
+    }
+
+    #[test]
+    fn subtraction_is_left_associative() {
+        let program = parse(r#"let main = box { id = "root", width = 10 - 3 - 2 }"#);
+
+        assert_eq!(
+            program.node("main").expect("the tree builds").style.width,
+            Some(5.0)
+        );
+    }
+
+    #[test]
+    fn application_binds_tighter_than_an_operator() {
+        let program = parse(
+            r#"
+            let half :: Num -> Num
+            let half n = n / 2
+
+            let main :: Node
+            let main = box { id = "root", width = half 20 + 4, height = half 20 -1 }
+            "#,
+        );
+
+        let tree = program.node("main").expect("the tree builds");
+
+        assert_eq!(tree.style.width, Some(14.0));
+        assert_eq!(tree.style.height, Some(9.0));
+    }
+
+    #[test]
+    fn a_minus_negates_where_a_value_is_expected() {
+        let program = parse(
+            r#"
+            let main :: Node
+            let main = box { id = "root", at = { x = -4, y = 2 - -3 } }
+            "#,
+        );
+
+        let tree = program.node("main").expect("the tree builds");
+
+        assert_eq!(tree.style.position.x, -4.0);
+        assert_eq!(tree.style.position.y, 5.0);
+    }
+
+    #[test]
+    fn a_division_by_zero_is_refused() {
+        let program = parse(r#"let main = box { id = "root", width = 10 / 0 }"#);
+
+        assert!(matches!(
+            program.node("main"),
+            Err(Error::DivideByZero { .. })
+        ));
+    }
+
+    #[test]
+    fn arithmetic_on_something_that_is_not_a_number_is_refused() {
+        let program = parse(r#"let main = box { id = "root", width = #c84b31 + 1 }"#);
+
+        assert!(matches!(
+            program.node("main"),
+            Err(Error::WrongType {
+                wanted: "a number",
+                ..
+            })
+        ));
     }
 
     #[test]

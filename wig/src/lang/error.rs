@@ -68,6 +68,9 @@ pub enum Error {
         span: Span,
         field: String,
     },
+    DivideByZero {
+        span: Span,
+    },
     Cycle {
         name: String,
     },
@@ -128,6 +131,7 @@ impl Display for Error {
             Self::MissingArgument { span, field } => {
                 write!(f, "{span}: the record given here has no {field}")
             }
+            Self::DivideByZero { span } => write!(f, "{span}: this divides by zero"),
             Self::Cycle { name } => write!(f, "{name} is defined in terms of itself"),
             Self::NoEntry { name } => write!(f, "nothing is called {name}"),
             Self::NoSource { path } => write!(f, "no wig source at {path}"),

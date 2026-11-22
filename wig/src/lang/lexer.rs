@@ -64,6 +64,9 @@ impl Lexer {
             '=' => Ok(self.single(Token::Equals)),
             ',' => Ok(self.single(Token::Comma)),
             '.' => Ok(self.single(Token::Dot)),
+            '+' => Ok(self.single(Token::Plus)),
+            '*' => Ok(self.single(Token::Star)),
+            '/' => Ok(self.single(Token::Slash)),
             '(' => Ok(self.single(Token::OpenParen)),
             ')' => Ok(self.single(Token::CloseParen)),
             '[' => Ok(self.single(Token::OpenBracket)),
@@ -75,6 +78,7 @@ impl Lexer {
 
                 Ok(Token::Arrow)
             }
+            '-' => Ok(self.single(Token::Minus)),
             ':' if self.look(1) == Some(':') => {
                 self.at += 2;
 
