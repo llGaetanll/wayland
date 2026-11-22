@@ -1,35 +1,20 @@
--- The demo card, written in wig rather than built in Rust.
+--[[
+    The demo card, written in wig rather than built in Rust. A block comment
+    runs until the closing marker, so it can hold more than one line.
+]]--
 
-def accent : Color = #c84b31
+let accent :: Color
+let accent = #c84b31
 
-def paper : Color = #ececf0
+let paper :: Color
+let paper = #ececf0
 
-fn swatch : Str -> Color -> Node =
-    id, fill => box {
-        id = id,
-        width = 96,
-        height = 64,
-        radius = 12,
-        background = fill,
-        at = (24, 24),
-    }
+let swatch :: Str -> Color -> Node
+let swatch id fill =
+    box { id, fill, width = 96, height = 64, radius = 12, at = (24, 24) } []
 
-fn label : Str -> Node =
-    words => text {
-        id = "label",
-        content = words,
-        at = (24, 160),
-        opacity = 0.5,
-    }
-
-def card : Node = box {
-    id = "card",
-    width = 320,
-    height = 200,
-    radius = 16,
-    background = paper,
-    children = [
-        swatch("swatch", accent),
-        label("wig"),
-    ],
-}
+let card :: Node
+let card =
+    box { id = "card", width = 320, height = 200, radius = 16, background = paper } [
+        swatch "swatch" accent,
+        text { id = "label", content = "wig", at = (24, 160), opacity = 0.5 } ]

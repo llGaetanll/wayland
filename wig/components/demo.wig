@@ -1,10 +1,11 @@
--- A screen built from the component library. `wig render components`.
+-- A screen built from the component library.
 
-def main : Node = panel("card", 320, 200, [
-    swatch("swatch", accent, 24, 24),
-    label("title", "wig", 24, 104),
-    divider("rule", 272, 24, 134),
-    dot("first", accent, 24, 156),
-    dot("second", muted, 42, 156),
-    dot("third", muted, 60, 156),
-])
+let main :: Node
+let main =
+    panel { id = "card", width = 320, height = 200 } [
+        swatch  { id = "swatch",    fill = accent, at = (24, 24) },
+        label   { id = "title",  content = "wig",  at = (24, 104) },
+        divider { id = "rule",     width = 272,    at = (24, 134) },
+        dot     { id = "first",     fill = accent, at = (24, 156) },
+        dot     { id = "second",     fill = muted, at = (42, 156) },
+        dot     { id = "third",      fill = muted, at = (60, 156) } ]

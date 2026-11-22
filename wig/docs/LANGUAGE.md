@@ -1,50 +1,57 @@
 # The wig language
 
-`wig render <path> [--entry main] [--svg out.svg]` reads `.wig` source and
-builds an element tree from it. A path may be a file or a directory, and a
-directory is every `.wig` file in it, concatenated — a stopgap until there are
-imports.
+A language for writing interfaces, in the shape of Haskell: a type signature
+with `::`, an equation with the parameters on the left of the `=`, application
+by juxtaposition, no semantic whitespace.
 
-The flavour is [Tao](https://github.com/zesterer/tao): `def` and `fn` with type
-signatures, `= params => body`, `->` for piping, `[a, b]` lists, no semantic
-whitespace, everything an expression.
+Every definition begins with `let`, the only keyword the language needs for
+one. It is not decoration. Application by juxtaposition with no layout rule
+would otherwise leave the top level ambiguous — after `let main = panel x`, a
+following `swatch { id } = ..` could be another argument — and nothing resolves
+it until the `=` arrives, which is past what one token of lookahead can see.
+With `let` the grammar has no conflicts at all, and a plain recursive descent
+parser needs no backtracking.
 
 ```wig
-def accent : Color = #c84b31
+let panel :: { id :: Str, width :: Num, height :: Num } -> [Node] -> Node
+let panel { id, width, height } cs =
+    box { id, width, height, radius = 16, background = paper } cs
 
-fn swatch : Str -> Color -> Node =
-    id, fill => box {
-        id = id,
-        width = 96,
-        background = fill,
-        at = (24, 24),
-    }
-
-def card : Node = box {
-    id = "card",
-    background = paper,
-    children = [swatch("swatch", accent)],
-}
+let main :: Node
+let main =
+    panel { id = "card", width = 320, height = 200 } [
+        swatch  { id = "swatch",    fill = accent, at = (24, 24) },
+        label   { id = "title",  content = "wig",  at = (24, 104) },
+        divider { id = "rule",     width = 272,    at = (24, 134) } ]
 ```
 
-A file is a list of definitions. `def` binds a value, `fn` binds a function and
-names its parameters after the `=`. Type signatures are optional in the grammar
-and expected in practice.
+Attributes are a record, not positional arguments, because an element has many
+properties and most calls set a few. A field may be punned: `box { id, width }`
+is `box { id = id, width = width }`. A parameter may be a record pattern:
+`{ id, fill, at }` binds those three fields of the record it is given. The two
+together are why a component reads like an element.
 
-An element is an ordinary function returning a `Node`, called with a record:
-`box { .. }` is sugar for `box({ .. })`. So the element set and the style set
-are a library, not keywords, and adding one costs the language nothing.
+Children are the second argument, an ordinary list. There is no block syntax
+and no indentation rule: the formatting above is a convention a formatter can
+keep, not something the grammar knows about.
+
+An element is an ordinary function returning a `Node`, so the element set and
+the style set are a library rather than keywords.
 
 Ids are written out. The element tree requires them and the language does not
 invent them, because a component used twice would otherwise produce two nodes
 claiming the same identity.
 
-Comments are `--`, not Tao's `#`, which is kept for colour literals. A UI
-language writes far more colours than comments.
+Comments are `--` to the end of a line, or `--[[` to `]]--` across as many
+lines as you like. Tao's `#` was given up so that `#c84b31` can be a colour: a
+UI language writes far more colours than comments.
 
-Present: records, lists, tuples, calls, `let .. in`, the `->` pipe. Absent:
-state of any kind, effects, pattern matching, conditionals, imports. The last
-three are Tao's and will fit when something needs them.
+`let name = value in body` is the same keyword inside an expression, told
+apart by the `in`, and costs the grammar nothing.
+
+Present: records, lists, tuples, application, `let .. in`. Absent: state,
+effects, pattern matching, conditionals, arithmetic, imports, lambdas, and any
+way to pipe.
 
 `tree-sitter-wig/install.sh` builds the parser and points neovim at it without
 writing anything into the neovim config.

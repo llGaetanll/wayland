@@ -1,41 +1,43 @@
 /// <reference types="tree-sitter-cli/dsl" />
 
+const comma = (rule) => seq(rule, repeat(seq(",", rule)), optional(","));
+
 module.exports = grammar({
   name: "wig",
 
-  extras: ($) => [/\s/, $.comment],
+  extras: ($) => [/\s/, $.comment, $.block_comment],
 
   word: ($) => $.identifier,
 
   rules: {
-    source_file: ($) => repeat($._definition),
+    source_file: ($) => repeat($._declaration),
 
-    _definition: ($) => choice($.value_definition, $.function_definition),
+    _declaration: ($) => choice($.signature, $.equation),
 
-    value_definition: ($) =>
+    signature: ($) =>
+      seq("let", field("name", $.identifier), "::", field("type", $._type)),
+
+    equation: ($) =>
       seq(
-        "def",
+        "let",
         field("name", $.identifier),
-        optional(seq(":", field("type", $._type))),
+        field("parameters", repeat($._pattern)),
         "=",
         field("body", $._expression),
       ),
 
-    function_definition: ($) =>
-      seq(
-        "fn",
-        field("name", $.identifier),
-        optional(seq(":", field("type", $._type))),
-        "=",
-        field("parameters", $.parameters),
-        "=>",
-        field("body", $._expression),
-      ),
+    _pattern: ($) => choice($.identifier, $.field_pattern),
 
-    parameters: ($) => seq($.identifier, repeat(seq(",", $.identifier))),
+    field_pattern: ($) => seq("{", comma($.identifier), "}"),
 
     _type: ($) =>
-      choice($.type_identifier, $.function_type, $.list_type, $.tuple_type),
+      choice(
+        $.type_identifier,
+        $.function_type,
+        $.list_type,
+        $.tuple_type,
+        $.record_type,
+      ),
 
     function_type: ($) => prec.right(seq($._type, "->", $._type)),
 
@@ -43,40 +45,15 @@ module.exports = grammar({
 
     tuple_type: ($) => seq("(", $._type, repeat1(seq(",", $._type)), ")"),
 
-    _expression: ($) =>
-      choice(
-        $.identifier,
-        $.number,
-        $.string,
-        $.color,
-        $.record,
-        $.list,
-        $.tuple,
-        $.call,
-        $.pipe,
-        $.let_expression,
-        $.parenthesized,
-      ),
+    record_type: ($) => seq("{", optional(comma($.type_field)), "}"),
 
-    call: ($) =>
-      prec(
-        2,
-        choice(
-          seq(field("function", $._expression), field("arguments", $.arguments)),
-          seq(field("function", $.identifier), field("arguments", $.record)),
-        ),
-      ),
+    type_field: ($) =>
+      seq(field("name", $.identifier), "::", field("type", $._type)),
 
-    arguments: ($) =>
-      seq(
-        "(",
-        optional(
-          seq($._expression, repeat(seq(",", $._expression)), optional(",")),
-        ),
-        ")",
-      ),
+    _expression: ($) => choice($._atom, $.application, $.let_expression),
 
-    pipe: ($) => prec.left(1, seq($._expression, "->", $._expression)),
+    application: ($) =>
+      prec.left(seq(field("function", $._atom), repeat1($._atom))),
 
     let_expression: ($) =>
       seq(
@@ -88,33 +65,30 @@ module.exports = grammar({
         field("body", $._expression),
       ),
 
-    record: ($) =>
-      seq(
-        "{",
-        optional(seq($.field, repeat(seq(",", $.field)), optional(","))),
-        "}",
+    _atom: ($) =>
+      choice(
+        $.identifier,
+        $.number,
+        $.string,
+        $.colour,
+        $.record,
+        $.list,
+        $.tuple,
+        $.parenthesized,
       ),
+
+    record: ($) => seq("{", optional(comma($.field)), "}"),
 
     field: ($) =>
-      seq(field("name", $.identifier), "=", field("value", $._expression)),
-
-    list: ($) =>
       seq(
-        "[",
-        optional(
-          seq($._expression, repeat(seq(",", $._expression)), optional(",")),
-        ),
-        "]",
+        field("name", $.identifier),
+        optional(seq("=", field("value", $._expression))),
       ),
+
+    list: ($) => seq("[", optional(comma($._expression)), "]"),
 
     tuple: ($) =>
-      seq(
-        "(",
-        $._expression,
-        repeat1(seq(",", $._expression)),
-        optional(","),
-        ")",
-      ),
+      seq("(", $._expression, repeat1(seq(",", $._expression)), ")"),
 
     parenthesized: ($) => seq("(", $._expression, ")"),
 
@@ -126,8 +100,20 @@ module.exports = grammar({
 
     string: ($) => seq('"', repeat(choice(/[^"\\]+/, /\\./)), '"'),
 
-    color: ($) => /#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})/,
+    colour: ($) => /#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})/,
 
     comment: ($) => token(seq("--", /.*/)),
+
+    block_comment: ($) =>
+      token(
+        prec(
+          1,
+          seq(
+            "--[[",
+            repeat(choice(/[^\]]/, /\][^\]]/, /\]\][^-]/, /\]\]-[^-]/)),
+            "]]--",
+          ),
+        ),
+      ),
   },
 });

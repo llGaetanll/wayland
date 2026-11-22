@@ -2,16 +2,22 @@
 
 (type_identifier) @type
 
-(parameters
+(signature
+  name: (identifier) @function)
+
+(equation
+  name: (identifier) @function)
+
+(equation
+  parameters: (identifier) @variable.parameter)
+
+(field_pattern
   (identifier) @variable.parameter)
 
-(value_definition
-  name: (identifier) @function)
+(type_field
+  name: (identifier) @property)
 
-(function_definition
-  name: (identifier) @function)
-
-(call
+(application
   function: (identifier) @function.call)
 
 (field
@@ -21,22 +27,21 @@
 
 (number) @number
 
-(color) @constant
+(colour) @constant
 
 (comment) @comment @spell
 
+(block_comment) @comment @spell
+
 [
-  "def"
-  "fn"
   "let"
   "in"
 ] @keyword
 
 [
   "="
-  "=>"
+  "::"
   "->"
-  ":"
 ] @operator
 
 [
