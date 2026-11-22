@@ -1,0 +1,56 @@
+-- The component library. Everything is positioned by hand, because there is
+-- no layout yet, and every size is a literal, because there is no arithmetic.
+
+def ink : Color = #1c1c22
+
+def paper : Color = #ececf0
+
+def accent : Color = #c84b31
+
+def muted : Color = #c9c9d2
+
+fn panel : Str -> Num -> Num -> [Node] -> Node =
+    id, width, height, children => box {
+        id = id,
+        width = width,
+        height = height,
+        radius = 16,
+        background = paper,
+        children = children,
+    }
+
+fn swatch : Str -> Color -> Num -> Num -> Node =
+    id, fill, x, y => box {
+        id = id,
+        width = 96,
+        height = 64,
+        radius = 12,
+        background = fill,
+        at = (x, y),
+    }
+
+fn dot : Str -> Color -> Num -> Num -> Node =
+    id, fill, x, y => box {
+        id = id,
+        width = 10,
+        height = 10,
+        radius = 5,
+        background = fill,
+        at = (x, y),
+    }
+
+fn divider : Str -> Num -> Num -> Num -> Node =
+    id, width, x, y => box {
+        id = id,
+        width = width,
+        height = 1,
+        background = muted,
+        at = (x, y),
+    }
+
+fn label : Str -> Str -> Num -> Num -> Node =
+    id, words, x, y => text {
+        id = id,
+        content = words,
+        at = (x, y),
+    }

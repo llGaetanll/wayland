@@ -48,3 +48,18 @@ three are Tao's and will fit when something needs them.
 
 `tree-sitter-wig/install.sh` builds the parser and points neovim at it without
 writing anything into the neovim config.
+
+## What writing components asked for
+
+`components/` is the library, written in wig. It is thin, and each thing it
+cannot do is a language feature:
+
+- **Imports.** A file cannot use another file's definitions, which is why a
+  directory is concatenated. This is the one that hurts now.
+- **Arithmetic.** No `+` or `-`, so nothing can be derived: every size and
+  position is a literal, and a component cannot place its own children
+  relative to itself.
+- **Field access.** A palette has to be loose `def`s rather than one record,
+  because there is no `theme.paper`.
+- **Layout.** Every child is placed by hand, so components take `x` and `y`
+  arguments that a layout would own instead.

@@ -1,0 +1,10 @@
+-- A screen built from the component library. `wig render components`.
+
+def main : Node = panel("card", 320, 200, [
+    swatch("swatch", accent, 24, 24),
+    label("title", "wig", 24, 104),
+    divider("rule", 272, 24, 134),
+    dot("first", accent, 24, 156),
+    dot("second", muted, 42, 156),
+    dot("third", muted, 60, 156),
+])
