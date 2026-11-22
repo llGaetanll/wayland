@@ -1,0 +1,300 @@
+use std::collections::HashMap;
+
+use crate::lang::build::element;
+use crate::lang::definition::Definition;
+use crate::lang::error::Error;
+use crate::lang::expr::Expr;
+use crate::lang::expr::Kind;
+use crate::lang::lexer::tokens;
+use crate::lang::parser::Parser;
+use crate::lang::span::Span;
+use crate::lang::value::Value;
+use crate::node::Node;
+
+const ELEMENTS: [&str; 2] = ["box", "text"];
+
+pub struct Program {
+    definitions: HashMap<String, Definition>,
+}
+
+impl Program {
+    pub fn parse(source: &str) -> Result<Self, Error> {
+        let mut definitions = HashMap::new();
+
+        for definition in Parser::new(tokens(source)?).definitions()? {
+            if definitions.contains_key(&definition.name) {
+                return Err(Error::Duplicate {
+                    span: definition.span,
+                    name: definition.name,
+                });
+            }
+
+            definitions.insert(definition.name.clone(), definition);
+        }
+
+        Ok(Self { definitions })
+    }
+
+    pub fn names(&self) -> Vec<&str> {
+        let mut names: Vec<&str> = self.definitions.keys().map(String::as_str).collect();
+        names.sort_unstable();
+
+        names
+    }
+
+    pub fn node(&self, entry: &str) -> Result<Node, Error> {
+        let Some(definition) = self.definitions.get(entry) else {
+            return Err(Error::NoEntry {
+                name: entry.to_owned(),
+            });
+        };
+
+        let value = self.eval(
+            &definition.body,
+            &mut Vec::new(),
+            &mut vec![entry.to_owned()],
+        )?;
+
+        match value {
+            Value::Element(node) => Ok(node),
+            found => Err(Error::WrongType {
+                span: definition.span,
+                wanted: "a node",
+                found: found.name(),
+            }),
+        }
+    }
+
+    fn eval(
+        &self,
+        expr: &Expr,
+        locals: &mut Vec<(String, Value)>,
+        running: &mut Vec<String>,
+    ) -> Result<Value, Error> {
+        match &expr.kind {
+            Kind::Number(value) => Ok(Value::Number(*value)),
+            Kind::Text(value) => Ok(Value::Text(value.clone())),
+            Kind::Colour(value) => Ok(Value::Colour(*value)),
+            Kind::Name(name) => self.name(name, expr.span, locals, running),
+            Kind::Record(fields) => {
+                let mut out = Vec::with_capacity(fields.len());
+
+                for (name, value) in fields {
+                    out.push((name.clone(), self.eval(value, locals, running)?));
+                }
+
+                Ok(Value::Record(out))
+            }
+            Kind::List(items) => Ok(Value::List(self.each(items, locals, running)?)),
+            Kind::Tuple(items) => Ok(Value::Tuple(self.each(items, locals, running)?)),
+            Kind::Let { name, value, body } => {
+                let value = self.eval(value, locals, running)?;
+                locals.push((name.clone(), value));
+                let result = self.eval(body, locals, running);
+                locals.pop();
+
+                result
+            }
+            Kind::Call {
+                function,
+                arguments,
+            } => self.call(function, arguments, expr.span, locals, running),
+        }
+    }
+
+    fn each(
+        &self,
+        items: &[Expr],
+        locals: &mut Vec<(String, Value)>,
+        running: &mut Vec<String>,
+    ) -> Result<Vec<Value>, Error> {
+        items
+            .iter()
+            .map(|item| self.eval(item, locals, running))
+            .collect()
+    }
+
+    fn name(
+        &self,
+        name: &str,
+        span: Span,
+        locals: &mut [(String, Value)],
+        running: &mut Vec<String>,
+    ) -> Result<Value, Error> {
+        if let Some((_, value)) = locals.iter().rev().find(|(bound, _)| bound == name) {
+            return Ok(value.clone());
+        }
+
+        if ELEMENTS.contains(&name) {
+            return Ok(Value::Function(name.to_owned()));
+        }
+
+        let Some(definition) = self.definitions.get(name) else {
+            return Err(Error::Unknown {
+                span,
+                name: name.to_owned(),
+            });
+        };
+
+        if !definition.parameters.is_empty() {
+            return Ok(Value::Function(name.to_owned()));
+        }
+
+        if running.iter().any(|started| started == name) {
+            return Err(Error::Cycle {
+                name: name.to_owned(),
+            });
+        }
+
+        running.push(name.to_owned());
+        let value = self.eval(&definition.body, &mut Vec::new(), running);
+        running.pop();
+
+        value
+    }
+
+    fn call(
+        &self,
+        function: &Expr,
+        arguments: &[Expr],
+        span: Span,
+        locals: &mut Vec<(String, Value)>,
+        running: &mut Vec<String>,
+    ) -> Result<Value, Error> {
+        let Value::Function(name) = self.eval(function, locals, running)? else {
+            return Err(Error::NotCallable { span });
+        };
+
+        let values = self.each(arguments, locals, running)?;
+
+        if let Some(element_name) = ELEMENTS.iter().find(|element| **element == name) {
+            return self.build(element_name, values, span);
+        }
+
+        let Some(definition) = self.definitions.get(&name) else {
+            return Err(Error::Unknown { span, name });
+        };
+
+        if definition.parameters.len() != values.len() {
+            return Err(Error::Arity {
+                span,
+                name,
+                wanted: definition.parameters.len(),
+                found: values.len(),
+            });
+        }
+
+        if running.contains(&name) {
+            return Err(Error::Cycle { name });
+        }
+
+        let mut inner: Vec<(String, Value)> =
+            definition.parameters.iter().cloned().zip(values).collect();
+
+        running.push(name);
+        let value = self.eval(&definition.body, &mut inner, running);
+        running.pop();
+
+        value
+    }
+
+    fn build(
+        &self,
+        name: &'static str,
+        mut values: Vec<Value>,
+        span: Span,
+    ) -> Result<Value, Error> {
+        if values.len() != 1 {
+            return Err(Error::Arity {
+                span,
+                name: name.to_owned(),
+                wanted: 1,
+                found: values.len(),
+            });
+        }
+
+        match values.remove(0) {
+            Value::Record(fields) => Ok(Value::Element(element(name, fields, span)?)),
+            found => Err(Error::WrongType {
+                span,
+                wanted: "a record",
+                found: found.name(),
+            }),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::element::Element;
+    use crate::lang::error::Error;
+    use crate::lang::program::Program;
+
+    fn parse(source: &str) -> Program {
+        match Program::parse(source) {
+            Ok(program) => program,
+            Err(err) => panic!("{err}"),
+        }
+    }
+
+    #[test]
+    fn builds_a_tree_from_a_function_and_a_binding() {
+        let program = parse(
+            r#"
+            def accent : Color = #c84b31
+
+            fn swatch : Str -> Color -> Node =
+                id, fill => box { id = id, width = 96, background = fill, at = (4, 8) }
+
+            def main : Node = box {
+                id = "root",
+                height = 200,
+                children = [swatch("swatch", accent), text { id = "t", content = "hi" }],
+            }
+            "#,
+        );
+
+        let tree = program.node("main").expect("the tree builds");
+
+        assert_eq!(tree.id, "root");
+        assert_eq!(tree.style.height, Some(200.0));
+        assert_eq!(tree.children.len(), 2);
+        assert_eq!(tree.children[0].id, "swatch");
+        assert_eq!(tree.children[0].style.width, Some(96.0));
+        assert_eq!(tree.children[0].style.position.x, 4.0);
+        assert_eq!(
+            tree.children[0].style.background.map(|colour| colour.r),
+            Some(200)
+        );
+        assert_eq!(tree.children[1].element, Element::Text("hi".into()));
+    }
+
+    #[test]
+    fn a_pipe_is_the_first_argument() {
+        let program = parse(
+            r#"
+            fn wrap : Str -> Node = id => box { id = id }
+            def main : Node = "root" -> wrap()
+            "#,
+        );
+
+        assert_eq!(program.node("main").expect("the tree builds").id, "root");
+    }
+
+    #[test]
+    fn a_node_without_an_id_is_refused() {
+        let program = parse(r#"def main : Node = box { width = 10 }"#);
+
+        assert!(matches!(
+            program.node("main"),
+            Err(Error::MissingField { field: "id", .. })
+        ));
+    }
+
+    #[test]
+    fn a_definition_in_terms_of_itself_is_refused() {
+        let program = parse(r#"def main : Node = main"#);
+
+        assert!(matches!(program.node("main"), Err(Error::Cycle { .. })));
+    }
+}

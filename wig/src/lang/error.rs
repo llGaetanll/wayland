@@ -1,0 +1,125 @@
+use std::fmt::Display;
+use std::fmt::Formatter;
+use std::fmt::Result;
+
+use crate::lang::span::Span;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Error {
+    UnknownCharacter {
+        span: Span,
+        found: char,
+    },
+    UnterminatedText {
+        span: Span,
+    },
+    BadColour {
+        span: Span,
+        found: String,
+    },
+    BadNumber {
+        span: Span,
+        found: String,
+    },
+    Unexpected {
+        span: Span,
+        wanted: String,
+        found: String,
+    },
+    UnexpectedEnd {
+        wanted: String,
+    },
+    Duplicate {
+        span: Span,
+        name: String,
+    },
+    Unknown {
+        span: Span,
+        name: String,
+    },
+    NotCallable {
+        span: Span,
+    },
+    Arity {
+        span: Span,
+        name: String,
+        wanted: usize,
+        found: usize,
+    },
+    WrongType {
+        span: Span,
+        wanted: &'static str,
+        found: &'static str,
+    },
+    UnknownField {
+        span: Span,
+        element: &'static str,
+        field: String,
+    },
+    MissingField {
+        span: Span,
+        element: &'static str,
+        field: &'static str,
+    },
+    Cycle {
+        name: String,
+    },
+    NoEntry {
+        name: String,
+    },
+    NoSource {
+        path: String,
+    },
+}
+
+impl Display for Error {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        match self {
+            Self::UnknownCharacter { span, found } => {
+                write!(f, "{span}: {found:?} means nothing here")
+            }
+            Self::UnterminatedText { span } => write!(f, "{span}: this string never ends"),
+            Self::BadColour { span, found } => write!(f, "{span}: {found} is not a colour"),
+            Self::BadNumber { span, found } => write!(f, "{span}: {found} is not a number"),
+            Self::Unexpected {
+                span,
+                wanted,
+                found,
+            } => write!(f, "{span}: wanted {wanted}, found {found}"),
+            Self::UnexpectedEnd { wanted } => write!(f, "the file ends while wanting {wanted}"),
+            Self::Duplicate { span, name } => write!(f, "{span}: {name} is defined twice"),
+            Self::Unknown { span, name } => write!(f, "{span}: nothing is called {name}"),
+            Self::NotCallable { span } => write!(f, "{span}: this is not a function"),
+            Self::Arity {
+                span,
+                name,
+                wanted,
+                found,
+            } => {
+                write!(f, "{span}: {name} takes {wanted} arguments, given {found}")
+            }
+            Self::WrongType {
+                span,
+                wanted,
+                found,
+            } => write!(f, "{span}: wanted {wanted}, found {found}"),
+            Self::UnknownField {
+                span,
+                element,
+                field,
+            } => {
+                write!(f, "{span}: {element} has no field {field}")
+            }
+            Self::MissingField {
+                span,
+                element,
+                field,
+            } => {
+                write!(f, "{span}: {element} needs a {field}")
+            }
+            Self::Cycle { name } => write!(f, "{name} is defined in terms of itself"),
+            Self::NoEntry { name } => write!(f, "nothing is called {name}"),
+            Self::NoSource { path } => write!(f, "no wig source at {path}"),
+        }
+    }
+}

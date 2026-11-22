@@ -16,4 +16,11 @@ pub enum Command {
         #[arg(default_value = "animate")]
         dir: PathBuf,
     },
+    Render {
+        path: PathBuf,
+        #[arg(long, default_value = "main")]
+        entry: String,
+        #[arg(long)]
+        svg: Option<PathBuf>,
+    },
 }

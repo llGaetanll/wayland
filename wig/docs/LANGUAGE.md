@@ -1,8 +1,9 @@
 # The wig language
 
-Nothing reads `.wig` files yet. This is the shape, and a tree-sitter grammar
-that highlights it, so the syntax can be lived with before anything parses it
-for real.
+`wig render <path> [--entry main] [--svg out.svg]` reads `.wig` source and
+builds an element tree from it. A path may be a file or a directory, and a
+directory is every `.wig` file in it, concatenated — a stopgap until there are
+imports.
 
 The flavour is [Tao](https://github.com/zesterer/tao): `def` and `fn` with type
 signatures, `= params => body`, `->` for piping, `[a, b]` lists, no semantic

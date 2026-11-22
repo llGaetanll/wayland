@@ -2,7 +2,9 @@ mod args;
 mod command;
 mod demo;
 
+use std::ffi::OsStr;
 use std::path::Path;
+use std::path::PathBuf;
 
 use clap::Parser;
 use tracing::error;
@@ -24,6 +26,7 @@ fn main() {
         Some(Command::Svg { path }) => SvgBackend::new(path).render(&opening().sample(0.0)),
         Some(Command::Compare { dir }) => compare(&dir),
         Some(Command::Animate { dir }) => animate(&dir),
+        Some(Command::Render { path, entry, svg }) => render(&path, &entry, svg.as_deref()),
         None => show(),
     }
 }
@@ -71,4 +74,62 @@ fn animate(dir: &Path) {
     }
 
     info!(frames = FRAMES, dir = %dir.display(), "animated");
+}
+
+fn render(path: &Path, entry: &str, svg: Option<&Path>) {
+    let source = match source(path) {
+        Ok(source) => source,
+        Err(err) => {
+            error!(%err, path = %path.display(), "no wig source read");
+            return;
+        }
+    };
+
+    let program = match wig::Program::parse(&source) {
+        Ok(program) => program,
+        Err(err) => {
+            error!(%err, "the source does not parse");
+            return;
+        }
+    };
+
+    let tree = match program.node(entry) {
+        Ok(tree) => tree,
+        Err(err) => {
+            error!(%err, entry, known = ?program.names(), "no tree built");
+            return;
+        }
+    };
+
+    match svg {
+        Some(path) => SvgBackend::new(path).render(&tree),
+        None => match GtkBackend::new() {
+            Ok(mut backend) => {
+                backend.render(&tree);
+                backend.run();
+            }
+            Err(err) => error!(%err, "gtk backend failed to start"),
+        },
+    }
+}
+
+fn source(path: &Path) -> std::io::Result<String> {
+    if path.is_file() {
+        return std::fs::read_to_string(path);
+    }
+
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(path)?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.extension() == Some(OsStr::new("wig")))
+        .collect();
+    paths.sort();
+
+    let mut source = String::new();
+
+    for path in paths {
+        source.push_str(&std::fs::read_to_string(path)?);
+        source.push('\n');
+    }
+
+    Ok(source)
 }

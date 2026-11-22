@@ -1,0 +1,138 @@
+use crate::color::Color;
+use crate::element::Element;
+use crate::lang::error::Error;
+use crate::lang::span::Span;
+use crate::lang::value::Value;
+use crate::node::Node;
+use crate::position::Position;
+use crate::style::Style;
+
+pub fn element(
+    name: &'static str,
+    fields: Vec<(String, Value)>,
+    span: Span,
+) -> Result<Node, Error> {
+    let mut id = None;
+    let mut content = None;
+    let mut style = Style::default();
+    let mut children = Vec::new();
+
+    for (field, value) in fields {
+        match (name, field.as_str()) {
+            (_, "id") => id = Some(text(value, span)?),
+            (_, "width") => style.width = Some(number(value, span)?),
+            (_, "height") => style.height = Some(number(value, span)?),
+            (_, "radius") => style.border_radius = number(value, span)?,
+            (_, "background") => style.background = Some(colour(value, span)?),
+            (_, "opacity") => style.opacity = number(value, span)?,
+            (_, "at") => style.position = position(value, span)?,
+            ("box", "children") => children = nodes(value, span)?,
+            ("text", "content") => content = Some(text(value, span)?),
+            _ => {
+                return Err(Error::UnknownField {
+                    span,
+                    element: name,
+                    field,
+                })
+            }
+        }
+    }
+
+    let Some(id) = id else {
+        return Err(Error::MissingField {
+            span,
+            element: name,
+            field: "id",
+        });
+    };
+
+    let element = match name {
+        "text" => match content {
+            Some(content) => Element::Text(content),
+            None => {
+                return Err(Error::MissingField {
+                    span,
+                    element: name,
+                    field: "content",
+                })
+            }
+        },
+        _ => Element::Box,
+    };
+
+    Ok(Node {
+        id,
+        element,
+        style,
+        children,
+    })
+}
+
+fn number(value: Value, span: Span) -> Result<f64, Error> {
+    match value {
+        Value::Number(number) => Ok(number),
+        found => Err(Error::WrongType {
+            span,
+            wanted: "a number",
+            found: found.name(),
+        }),
+    }
+}
+
+fn text(value: Value, span: Span) -> Result<String, Error> {
+    match value {
+        Value::Text(text) => Ok(text),
+        found => Err(Error::WrongType {
+            span,
+            wanted: "a string",
+            found: found.name(),
+        }),
+    }
+}
+
+fn colour(value: Value, span: Span) -> Result<Color, Error> {
+    match value {
+        Value::Colour(colour) => Ok(colour),
+        found => Err(Error::WrongType {
+            span,
+            wanted: "a colour",
+            found: found.name(),
+        }),
+    }
+}
+
+fn position(value: Value, span: Span) -> Result<Position, Error> {
+    match value {
+        Value::Tuple(items) if items.len() == 2 => Ok(Position::at(
+            number(items[0].clone(), span)?,
+            number(items[1].clone(), span)?,
+        )),
+        found => Err(Error::WrongType {
+            span,
+            wanted: "a pair of numbers",
+            found: found.name(),
+        }),
+    }
+}
+
+fn nodes(value: Value, span: Span) -> Result<Vec<Node>, Error> {
+    let Value::List(items) = value else {
+        return Err(Error::WrongType {
+            span,
+            wanted: "a list of nodes",
+            found: value.name(),
+        });
+    };
+
+    items
+        .into_iter()
+        .map(|item| match item {
+            Value::Element(node) => Ok(node),
+            found => Err(Error::WrongType {
+                span,
+                wanted: "a node",
+                found: found.name(),
+            }),
+        })
+        .collect()
+}
