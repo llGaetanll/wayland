@@ -15,7 +15,7 @@ parser needs no backtracking.
 ```wig
 let panel :: { id :: Str, width :: Num, height :: Num } -> [Node] -> Node
 let panel { id, width, height } cs =
-    box { id, width, height, radius = 16, background = paper } cs
+    box { id, width, height, radius = 16, background = theme.paper } cs
 
 let main :: Node
 let main =
@@ -30,6 +30,13 @@ properties and most calls set a few. A field may be punned: `box { id, width }`
 is `box { id = id, width = width }`. A parameter may be a record pattern:
 `{ id, fill, at }` binds those three fields of the record it is given. The two
 together are why a component reads like an element.
+
+A field is read back out with `.`: `theme.paper`, and `theme.ink.paper` for a
+record inside a record. It binds tighter than application, so `panel theme.ink`
+passes one argument rather than two. A palette is therefore one record a
+component can take whole, instead of loose definitions it has to name one by
+one. Nothing reads into a tuple: `at` can be passed along but not taken apart,
+which is why there is no arithmetic worth having yet.
 
 Children are the second argument, an ordinary list. There is no block syntax
 and no indentation rule: the formatting above is a convention a formatter can
@@ -49,9 +56,9 @@ UI language writes far more colours than comments.
 `let name = value in body` is the same keyword inside an expression, told
 apart by the `in`, and costs the grammar nothing.
 
-Present: records, lists, tuples, application, `let .. in`. Absent: state,
-effects, pattern matching, conditionals, arithmetic, imports, lambdas, and any
-way to pipe.
+Present: records, field access, lists, tuples, application, `let .. in`.
+Absent: state, effects, pattern matching, conditionals, arithmetic, imports,
+lambdas, and any way to pipe.
 
 `tree-sitter-wig/install.sh` builds the parser and points neovim at it without
 writing anything into the neovim config.
@@ -65,8 +72,7 @@ cannot do is a language feature:
   directory is concatenated. This is the one that hurts now.
 - **Arithmetic.** No `+` or `-`, so nothing can be derived: every size and
   position is a literal, and a component cannot place its own children
-  relative to itself.
-- **Field access.** A palette has to be loose `def`s rather than one record,
-  because there is no `theme.paper`.
+  relative to itself. It needs a way into a tuple first, or positions need to
+  become records.
 - **Layout.** Every child is placed by hand, so components take `x` and `y`
   arguments that a layout would own instead.

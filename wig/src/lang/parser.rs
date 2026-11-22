@@ -185,6 +185,25 @@ impl Parser {
     }
 
     fn atom(&mut self) -> Result<Expr, Error> {
+        let mut left = self.simple()?;
+
+        while self.eat(&Token::Dot) {
+            let span = self.span();
+            let name = self.name()?;
+
+            left = Expr {
+                kind: Kind::Field {
+                    record: Box::new(left),
+                    name,
+                },
+                span,
+            };
+        }
+
+        Ok(left)
+    }
+
+    fn simple(&mut self) -> Result<Expr, Error> {
         let span = self.span();
 
         match self.peek() {

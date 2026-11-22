@@ -96,6 +96,7 @@ impl Program {
 
                 result
             }
+            Kind::Field { record, name } => self.field(record, name, expr.span, locals, running),
             Kind::Call {
                 function,
                 arguments,
@@ -113,6 +114,33 @@ impl Program {
             .iter()
             .map(|item| self.eval(item, locals, running))
             .collect()
+    }
+
+    fn field(
+        &self,
+        record: &Expr,
+        name: &str,
+        span: Span,
+        locals: &mut Vec<(String, Value)>,
+        running: &mut Vec<String>,
+    ) -> Result<Value, Error> {
+        let found = self.eval(record, locals, running)?;
+
+        let Value::Record(fields) = found else {
+            return Err(Error::WrongType {
+                span,
+                wanted: "a record",
+                found: found.name(),
+            });
+        };
+
+        match fields.into_iter().find(|(field, _)| field == name) {
+            Some((_, value)) => Ok(value),
+            None => Err(Error::MissingArgument {
+                span,
+                field: name.to_owned(),
+            }),
+        }
     }
 
     fn name(
@@ -362,6 +390,67 @@ mod tests {
         );
 
         assert_eq!(program.node("main").expect("the tree builds").id, "root");
+    }
+
+    #[test]
+    fn a_field_is_read_from_a_record_and_from_one_inside_it() {
+        let program = parse(
+            r#"
+            let theme :: { ink :: { paper :: Color }, size :: Num }
+            let theme = { ink = { paper = #ececf0 }, size = 32 }
+
+            let main :: Node
+            let main = box { id = "root", background = theme.ink.paper, width = theme.size }
+            "#,
+        );
+
+        let tree = program.node("main").expect("the tree builds");
+
+        assert_eq!(tree.style.background.map(|colour| colour.r), Some(236));
+        assert_eq!(tree.style.width, Some(32.0));
+    }
+
+    #[test]
+    fn a_field_binds_tighter_than_application() {
+        let program = parse(
+            r#"
+            let wrap :: Str -> Node
+            let wrap id = box { id }
+
+            let main :: Node
+            let main = wrap { name = "root" }.name
+            "#,
+        );
+
+        assert_eq!(program.node("main").expect("the tree builds").id, "root");
+    }
+
+    #[test]
+    fn a_field_a_record_does_not_have_is_refused() {
+        let program = parse(
+            r#"
+            let theme = { paper = #ececf0 }
+            let main = box { id = "root", background = theme.accent }
+            "#,
+        );
+
+        assert!(matches!(
+            program.node("main"),
+            Err(Error::MissingArgument { .. })
+        ));
+    }
+
+    #[test]
+    fn a_field_of_something_that_is_not_a_record_is_refused() {
+        let program = parse(r#"let main = box { id = "root", width = 10.x }"#);
+
+        assert!(matches!(
+            program.node("main"),
+            Err(Error::WrongType {
+                wanted: "a record",
+                ..
+            })
+        ));
     }
 
     #[test]

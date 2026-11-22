@@ -16,6 +16,10 @@ pub enum Kind {
     Record(Vec<(String, Expr)>),
     List(Vec<Expr>),
     Tuple(Vec<Expr>),
+    Field {
+        record: Box<Expr>,
+        name: String,
+    },
     Call {
         function: Box<Expr>,
         arguments: Vec<Expr>,

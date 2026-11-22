@@ -63,6 +63,7 @@ impl Lexer {
         match found {
             '=' => Ok(self.single(Token::Equals)),
             ',' => Ok(self.single(Token::Comma)),
+            '.' => Ok(self.single(Token::Dot)),
             '(' => Ok(self.single(Token::OpenParen)),
             ')' => Ok(self.single(Token::CloseParen)),
             '[' => Ok(self.single(Token::OpenBracket)),
@@ -153,17 +154,29 @@ impl Lexer {
     }
 
     fn number(&mut self, span: Span) -> Result<Token, Error> {
-        let found: String = self.characters[self.at..]
-            .iter()
-            .take_while(|found| found.is_ascii_digit() || **found == '.')
-            .collect();
+        let mut found = self.digits();
 
-        self.at += found.len();
+        if self.look(0) == Some('.') && self.look(1).is_some_and(|found| found.is_ascii_digit()) {
+            self.at += 1;
+            found.push('.');
+            found.push_str(&self.digits());
+        }
 
         match found.parse() {
             Ok(value) => Ok(Token::Number(value)),
             Err(_) => Err(Error::BadNumber { span, found }),
         }
+    }
+
+    fn digits(&mut self) -> String {
+        let found: String = self.characters[self.at..]
+            .iter()
+            .take_while(|found| found.is_ascii_digit())
+            .collect();
+
+        self.at += found.len();
+
+        found
     }
 
     fn word(&mut self) -> Token {

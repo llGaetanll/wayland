@@ -3,18 +3,12 @@
     no layout yet, and every size is a literal, because there is no arithmetic.
 ]]--
 
-let paper :: Color
-let paper = #ececf0
-
-let accent :: Color
-let accent = #c84b31
-
-let muted :: Color
-let muted = #c9c9d2
+let theme :: { paper :: Color, accent :: Color, muted :: Color }
+let theme = { paper = #ececf0, accent = #c84b31, muted = #c9c9d2 }
 
 let panel :: { id :: Str, width :: Num, height :: Num } -> [Node] -> Node
 let panel { id, width, height } cs =
-    box { id, width, height, radius = 16, background = paper } cs
+    box { id, width, height, radius = 16, background = theme.paper } cs
 
 let swatch :: { id :: Str, fill :: Color, at :: (Num, Num) } -> Node
 let swatch { id, fill, at } =
@@ -26,7 +20,7 @@ let dot { id, fill, at } =
 
 let divider :: { id :: Str, width :: Num, at :: (Num, Num) } -> Node
 let divider { id, width, at } =
-    box { id, width, at, height = 1, background = muted } []
+    box { id, width, at, height = 1, background = theme.muted } []
 
 let label :: { id :: Str, content :: Str, at :: (Num, Num) } -> Node
 let label { id, content, at } =

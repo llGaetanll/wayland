@@ -23,6 +23,9 @@
 (field
   name: (identifier) @property)
 
+(field_access
+  name: (identifier) @property)
+
 (string) @string
 
 (number) @number
@@ -42,6 +45,7 @@
   "="
   "::"
   "->"
+  "."
 ] @operator
 
 [

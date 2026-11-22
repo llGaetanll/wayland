@@ -67,6 +67,7 @@ module.exports = grammar({
 
     _atom: ($) =>
       choice(
+        $.field_access,
         $.identifier,
         $.number,
         $.string,
@@ -76,6 +77,9 @@ module.exports = grammar({
         $.tuple,
         $.parenthesized,
       ),
+
+    field_access: ($) =>
+      prec.left(seq(field("record", $._atom), ".", field("name", $.identifier))),
 
     record: ($) => seq("{", optional(comma($.field)), "}"),
 
