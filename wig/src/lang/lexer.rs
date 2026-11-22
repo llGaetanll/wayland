@@ -4,162 +4,240 @@ use crate::lang::span::Span;
 use crate::lang::spanned::Spanned;
 use crate::lang::token::Token;
 
-pub fn tokens(source: &str) -> Result<Vec<Spanned>, Error> {
-    let mut out = Vec::new();
+const OPEN_COMMENT: [char; 4] = ['-', '-', '[', '['];
+const CLOSE_COMMENT: [char; 4] = [']', ']', '-', '-'];
 
-    for (index, text) in source.lines().enumerate() {
-        line(text, index + 1, &mut out)?;
-    }
-
-    Ok(out)
+pub struct Lexer {
+    characters: Vec<char>,
+    at: usize,
+    line: usize,
+    start_of_line: usize,
 }
 
-fn line(text: &str, at_line: usize, out: &mut Vec<Spanned>) -> Result<(), Error> {
-    let characters: Vec<char> = text.chars().collect();
-    let mut at = 0;
-
-    while at < characters.len() {
-        let span = Span::new(at_line, at + 1);
-        let found = characters[at];
-
-        if found.is_whitespace() {
-            at += 1;
-            continue;
-        }
-
-        if found == '-' && characters.get(at + 1) == Some(&'-') {
-            return Ok(());
-        }
-
-        let token = match found {
-            '=' if characters.get(at + 1) == Some(&'>') => {
-                at += 1;
-                Token::FatArrow
-            }
-            '=' => Token::Equals,
-            '-' if characters.get(at + 1) == Some(&'>') => {
-                at += 1;
-                Token::Arrow
-            }
-            ':' => Token::Colon,
-            ',' => Token::Comma,
-            '(' => Token::OpenParen,
-            ')' => Token::CloseParen,
-            '[' => Token::OpenBracket,
-            ']' => Token::CloseBracket,
-            '{' => Token::OpenBrace,
-            '}' => Token::CloseBrace,
-            '"' => {
-                let (token, width) = text_literal(&characters, at, span)?;
-                at += width - 1;
-                token
-            }
-            '#' => {
-                let (token, width) = colour(&characters, at, span)?;
-                at += width - 1;
-                token
-            }
-            found if found.is_ascii_digit() => {
-                let (token, width) = digits(&characters, at, span)?;
-                at += width - 1;
-                token
-            }
-            found if found.is_alphabetic() || found == '_' => {
-                let (token, width) = word(&characters, at);
-                at += width - 1;
-                token
-            }
-            found => return Err(Error::UnknownCharacter { span, found }),
-        };
-
-        out.push(Spanned { token, span });
-        at += 1;
-    }
-
-    Ok(())
-}
-
-fn text_literal(characters: &[char], at: usize, span: Span) -> Result<(Token, usize), Error> {
-    let mut value = String::new();
-    let mut index = at + 1;
-
-    while index < characters.len() {
-        match characters[index] {
-            '"' => return Ok((Token::Text(value), index - at + 1)),
-            '\\' if index + 1 < characters.len() => {
-                value.push(characters[index + 1]);
-                index += 2;
-            }
-            found => {
-                value.push(found);
-                index += 1;
-            }
+impl Lexer {
+    pub fn new(source: &str) -> Self {
+        Self {
+            characters: source.chars().collect(),
+            at: 0,
+            line: 1,
+            start_of_line: 0,
         }
     }
 
-    Err(Error::UnterminatedText { span })
-}
+    pub fn tokens(mut self) -> Result<Vec<Spanned>, Error> {
+        let mut out = Vec::new();
 
-fn colour(characters: &[char], at: usize, span: Span) -> Result<(Token, usize), Error> {
-    let digits: String = characters[at + 1..]
-        .iter()
-        .take_while(|found| found.is_ascii_hexdigit())
-        .collect();
+        while let Some(found) = self.look(0) {
+            if found == '\n' {
+                self.newline();
+                continue;
+            }
 
-    let byte = |range: std::ops::Range<usize>| -> Result<u8, Error> {
-        u8::from_str_radix(&digits[range], 16).map_err(|_| Error::BadColour {
-            span,
-            found: format!("#{digits}"),
-        })
-    };
+            if found.is_whitespace() {
+                self.at += 1;
+                continue;
+            }
 
-    let colour = match digits.len() {
-        3 => Color::rgb(byte(0..1)? * 17, byte(1..2)? * 17, byte(2..3)? * 17),
-        6 => Color::rgb(byte(0..2)?, byte(2..4)?, byte(4..6)?),
-        8 => Color::rgba(
-            byte(0..2)?,
-            byte(2..4)?,
-            byte(4..6)?,
-            f64::from(byte(6..8)?) / 255.0,
-        ),
-        _ => {
-            return Err(Error::BadColour {
+            if self.ahead(&OPEN_COMMENT) {
+                self.block_comment()?;
+                continue;
+            }
+
+            if self.ahead(&['-', '-']) {
+                self.rest_of_line();
+                continue;
+            }
+
+            let span = self.span();
+            let token = self.token(span)?;
+
+            out.push(Spanned { token, span });
+        }
+
+        Ok(out)
+    }
+
+    fn token(&mut self, span: Span) -> Result<Token, Error> {
+        let found = self.characters[self.at];
+
+        match found {
+            '=' => Ok(self.single(Token::Equals)),
+            ',' => Ok(self.single(Token::Comma)),
+            '(' => Ok(self.single(Token::OpenParen)),
+            ')' => Ok(self.single(Token::CloseParen)),
+            '[' => Ok(self.single(Token::OpenBracket)),
+            ']' => Ok(self.single(Token::CloseBracket)),
+            '{' => Ok(self.single(Token::OpenBrace)),
+            '}' => Ok(self.single(Token::CloseBrace)),
+            '-' if self.look(1) == Some('>') => {
+                self.at += 2;
+
+                Ok(Token::Arrow)
+            }
+            ':' if self.look(1) == Some(':') => {
+                self.at += 2;
+
+                Ok(Token::DoubleColon)
+            }
+            '"' => self.text(span),
+            '#' => self.colour(span),
+            found if found.is_ascii_digit() => self.number(span),
+            found if found.is_alphabetic() || found == '_' => Ok(self.word()),
+            found => Err(Error::UnknownCharacter { span, found }),
+        }
+    }
+
+    fn text(&mut self, span: Span) -> Result<Token, Error> {
+        let mut value = String::new();
+        self.at += 1;
+
+        while let Some(found) = self.look(0) {
+            match found {
+                '"' => {
+                    self.at += 1;
+
+                    return Ok(Token::Text(value));
+                }
+                '\n' => break,
+                '\\' => {
+                    match self.look(1) {
+                        Some(escaped) => value.push(escaped),
+                        None => break,
+                    }
+
+                    self.at += 2;
+                }
+                found => {
+                    value.push(found);
+                    self.at += 1;
+                }
+            }
+        }
+
+        Err(Error::UnterminatedText { span })
+    }
+
+    fn colour(&mut self, span: Span) -> Result<Token, Error> {
+        let digits: String = self.characters[self.at + 1..]
+            .iter()
+            .take_while(|found| found.is_ascii_hexdigit())
+            .collect();
+
+        self.at += digits.len() + 1;
+
+        let byte = |range: std::ops::Range<usize>| -> Result<u8, Error> {
+            u8::from_str_radix(&digits[range], 16).map_err(|_| Error::BadColour {
                 span,
                 found: format!("#{digits}"),
             })
-        }
-    };
+        };
 
-    Ok((Token::Colour(colour), digits.len() + 1))
-}
+        let colour = match digits.len() {
+            3 => Color::rgb(byte(0..1)? * 17, byte(1..2)? * 17, byte(2..3)? * 17),
+            6 => Color::rgb(byte(0..2)?, byte(2..4)?, byte(4..6)?),
+            8 => Color::rgba(
+                byte(0..2)?,
+                byte(2..4)?,
+                byte(4..6)?,
+                f64::from(byte(6..8)?) / 255.0,
+            ),
+            _ => {
+                return Err(Error::BadColour {
+                    span,
+                    found: format!("#{digits}"),
+                })
+            }
+        };
 
-fn digits(characters: &[char], at: usize, span: Span) -> Result<(Token, usize), Error> {
-    let found: String = characters[at..]
-        .iter()
-        .take_while(|character| character.is_ascii_digit() || **character == '.')
-        .collect();
-
-    match found.parse() {
-        Ok(value) => Ok((Token::Number(value), found.len())),
-        Err(_) => Err(Error::BadNumber { span, found }),
+        Ok(Token::Colour(colour))
     }
-}
 
-fn word(characters: &[char], at: usize) -> (Token, usize) {
-    let word: String = characters[at..]
-        .iter()
-        .take_while(|found| found.is_alphanumeric() || **found == '_')
-        .collect();
+    fn number(&mut self, span: Span) -> Result<Token, Error> {
+        let found: String = self.characters[self.at..]
+            .iter()
+            .take_while(|found| found.is_ascii_digit() || **found == '.')
+            .collect();
 
-    let width = word.len();
-    let token = match word.as_str() {
-        "def" => Token::Def,
-        "fn" => Token::Fn,
-        "let" => Token::Let,
-        "in" => Token::In,
-        _ if word.starts_with(char::is_uppercase) => Token::TypeIdentifier(word),
-        _ => Token::Identifier(word),
-    };
+        self.at += found.len();
 
-    (token, width)
+        match found.parse() {
+            Ok(value) => Ok(Token::Number(value)),
+            Err(_) => Err(Error::BadNumber { span, found }),
+        }
+    }
+
+    fn word(&mut self) -> Token {
+        let word: String = self.characters[self.at..]
+            .iter()
+            .take_while(|found| found.is_alphanumeric() || **found == '_')
+            .collect();
+
+        self.at += word.len();
+
+        match word.as_str() {
+            "let" => Token::Let,
+            "in" => Token::In,
+            _ if word.starts_with(char::is_uppercase) => Token::TypeIdentifier(word),
+            _ => Token::Identifier(word),
+        }
+    }
+
+    fn block_comment(&mut self) -> Result<(), Error> {
+        let span = self.span();
+        self.at += OPEN_COMMENT.len();
+
+        while let Some(found) = self.look(0) {
+            if self.ahead(&CLOSE_COMMENT) {
+                self.at += CLOSE_COMMENT.len();
+
+                return Ok(());
+            }
+
+            if found == '\n' {
+                self.newline();
+                continue;
+            }
+
+            self.at += 1;
+        }
+
+        Err(Error::UnterminatedComment { span })
+    }
+
+    fn rest_of_line(&mut self) {
+        while let Some(found) = self.look(0) {
+            if found == '\n' {
+                return;
+            }
+
+            self.at += 1;
+        }
+    }
+
+    fn newline(&mut self) {
+        self.at += 1;
+        self.line += 1;
+        self.start_of_line = self.at;
+    }
+
+    fn single(&mut self, token: Token) -> Token {
+        self.at += 1;
+
+        token
+    }
+
+    fn look(&self, ahead: usize) -> Option<char> {
+        self.characters.get(self.at + ahead).copied()
+    }
+
+    fn ahead(&self, wanted: &[char]) -> bool {
+        wanted
+            .iter()
+            .enumerate()
+            .all(|(offset, found)| self.look(offset) == Some(*found))
+    }
+
+    fn span(&self) -> Span {
+        Span::new(self.line, self.at - self.start_of_line + 1)
+    }
 }

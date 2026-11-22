@@ -5,7 +5,7 @@ use crate::lang::definition::Definition;
 use crate::lang::error::Error;
 use crate::lang::expr::Expr;
 use crate::lang::expr::Kind;
-use crate::lang::lexer::tokens;
+use crate::lang::lexer::Lexer;
 use crate::lang::parameter::Parameter;
 use crate::lang::parser::Parser;
 use crate::lang::span::Span;
@@ -22,7 +22,7 @@ impl Program {
     pub fn parse(source: &str) -> Result<Self, Error> {
         let mut definitions = HashMap::new();
 
-        for definition in Parser::new(tokens(source)?).definitions()? {
+        for definition in Parser::new(Lexer::new(source).tokens()?).definitions()? {
             if definitions.contains_key(&definition.name) {
                 return Err(Error::Duplicate {
                     span: definition.span,
@@ -208,7 +208,7 @@ impl Program {
         mut values: Vec<Value>,
         span: Span,
     ) -> Result<Value, Error> {
-        if values.len() != 1 {
+        if values.is_empty() || values.len() > 2 {
             return Err(Error::Arity {
                 span,
                 name: name.to_owned(),
@@ -217,8 +217,10 @@ impl Program {
             });
         }
 
+        let children = (values.len() > 1).then(|| values.remove(1));
+
         match values.remove(0) {
-            Value::Record(fields) => Ok(Value::Element(element(name, fields, span)?)),
+            Value::Record(fields) => Ok(Value::Element(element(name, fields, children, span)?)),
             found => Err(Error::WrongType {
                 span,
                 wanted: "a record",
@@ -271,6 +273,10 @@ mod tests {
     use crate::lang::error::Error;
     use crate::lang::program::Program;
 
+    const UI: &str = include_str!("../../components/ui.wig");
+    const DEMO: &str = include_str!("../../components/demo.wig");
+    const CARD: &str = include_str!("../../examples/card.wig");
+
     fn parse(source: &str) -> Program {
         match Program::parse(source) {
             Ok(program) => program,
@@ -279,19 +285,21 @@ mod tests {
     }
 
     #[test]
-    fn builds_a_tree_from_a_function_and_a_binding() {
+    fn builds_a_tree_from_a_signature_a_component_and_children() {
         let program = parse(
             r#"
-            def accent : Color = #c84b31
+            let accent :: Color
+            let accent = #c84b31
 
-            fn swatch : Str -> Color -> Node =
-                id, fill => box { id = id, width = 96, background = fill, at = (4, 8) }
+            let swatch :: Str -> Color -> Node
+            let swatch id fill =
+                box { id, background = fill, width = 96, at = (4, 8) } []
 
-            def main : Node = box {
-                id = "root",
-                height = 200,
-                children = [swatch("swatch", accent), text { id = "t", content = "hi" }],
-            }
+            let main :: Node
+            let main =
+                box { id = "root", height = 200 } [
+                    swatch "swatch" accent,
+                    text { id = "t", content = "hi" } ]
             "#,
         );
 
@@ -311,11 +319,11 @@ mod tests {
     }
 
     #[test]
-    fn a_pipe_is_the_first_argument() {
+    fn a_binding_holds_for_the_body_that_follows_it() {
         let program = parse(
             r#"
-            fn wrap : Str -> Node = id => box { id = id }
-            def main : Node = "root" -> wrap()
+            let main :: Node
+            let main = let name = "root" in box { id = name }
             "#,
         );
 
@@ -326,10 +334,11 @@ mod tests {
     fn a_field_may_be_punned_and_a_parameter_destructured() {
         let program = parse(
             r#"
-            fn dot : { id : Str, at : (Num, Num) } -> Node =
-                { id, at } => box { id, at, width = 10 }
+            let dot :: { id :: Str, at :: (Num, Num) } -> Node
+            let dot { id, at } = box { id, at, width = 10 }
 
-            def main : Node = dot { id = "dot", at = (3, 4) }
+            let main :: Node
+            let main = dot { id = "dot", at = (3, 4) }
             "#,
         );
 
@@ -341,11 +350,29 @@ mod tests {
     }
 
     #[test]
+    fn a_comment_runs_across_lines() {
+        let program = parse(
+            r#"
+            --[[ a comment
+                 that keeps
+                 going ]]--
+            let main :: Node
+            let main = box { id = "root" } -- and one that does not
+            "#,
+        );
+
+        assert_eq!(program.node("main").expect("the tree builds").id, "root");
+    }
+
+    #[test]
     fn a_record_missing_a_destructured_field_is_refused() {
         let program = parse(
             r#"
-            fn dot : { id : Str } -> Node = { id, fill } => box { id }
-            def main : Node = dot { id = "dot" }
+            let dot :: { id :: Str } -> Node
+            let dot { id, fill } = box { id }
+
+            let main :: Node
+            let main = dot { id = "dot" }
             "#,
         );
 
@@ -357,7 +384,7 @@ mod tests {
 
     #[test]
     fn a_node_without_an_id_is_refused() {
-        let program = parse(r#"def main : Node = box { width = 10 }"#);
+        let program = parse("let main = box { width = 10 }");
 
         assert!(matches!(
             program.node("main"),
@@ -366,9 +393,35 @@ mod tests {
     }
 
     #[test]
+    fn children_given_to_text_are_refused() {
+        let program = parse(r#"let main = text { id = "t", content = "hi" } []"#);
+
+        assert!(matches!(program.node("main"), Err(Error::Arity { .. })));
+    }
+
+    #[test]
     fn a_definition_in_terms_of_itself_is_refused() {
-        let program = parse(r#"def main : Node = main"#);
+        let program = parse("let main = main");
 
         assert!(matches!(program.node("main"), Err(Error::Cycle { .. })));
+    }
+
+    #[test]
+    fn the_component_library_builds_the_demo_screen() {
+        let program = parse(&format!("{UI}\n{DEMO}"));
+        let tree = program.node("main").expect("the tree builds");
+
+        assert_eq!(tree.id, "card");
+        assert_eq!(tree.children.len(), 6);
+        assert_eq!(tree.children[1].element, Element::Text("wig".into()));
+    }
+
+    #[test]
+    fn the_card_example_builds() {
+        let program = parse(CARD);
+        let tree = program.node("card").expect("the tree builds");
+
+        assert_eq!(tree.id, "card");
+        assert_eq!(tree.children.len(), 2);
     }
 }

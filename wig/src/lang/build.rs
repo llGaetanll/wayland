@@ -10,12 +10,25 @@ use crate::style::Style;
 pub fn element(
     name: &'static str,
     fields: Vec<(String, Value)>,
+    given: Option<Value>,
     span: Span,
 ) -> Result<Node, Error> {
     let mut id = None;
     let mut content = None;
     let mut style = Style::default();
-    let mut children = Vec::new();
+
+    let children = match (name, given) {
+        (_, None) => Vec::new(),
+        ("box", Some(value)) => nodes(value, span)?,
+        (_, Some(_)) => {
+            return Err(Error::Arity {
+                span,
+                name: name.to_owned(),
+                wanted: 1,
+                found: 2,
+            })
+        }
+    };
 
     for (field, value) in fields {
         match (name, field.as_str()) {
@@ -26,7 +39,6 @@ pub fn element(
             (_, "background") => style.background = Some(colour(value, span)?),
             (_, "opacity") => style.opacity = number(value, span)?,
             (_, "at") => style.position = position(value, span)?,
-            ("box", "children") => children = nodes(value, span)?,
             ("text", "content") => content = Some(text(value, span)?),
             _ => {
                 return Err(Error::UnknownField {

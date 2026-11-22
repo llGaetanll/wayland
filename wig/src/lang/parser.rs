@@ -21,54 +21,98 @@ impl Parser {
         let mut out = Vec::new();
 
         while self.peek().is_some() {
-            out.push(self.definition()?);
+            if let Some(definition) = self.declaration()? {
+                out.push(definition);
+            }
         }
 
         Ok(out)
     }
 
-    fn definition(&mut self) -> Result<Definition, Error> {
+    fn declaration(&mut self) -> Result<Option<Definition>, Error> {
         let span = self.span();
-        let function = match self.take("def or fn")? {
-            Token::Def => false,
-            Token::Fn => true,
-            found => {
-                return Err(Error::Unexpected {
-                    span,
-                    wanted: "def or fn".into(),
-                    found: found.to_string(),
-                })
-            }
-        };
-
+        self.expect(&Token::Let)?;
         let name = self.name()?;
 
-        if self.eat(&Token::Colon) {
-            self.skip_type()?;
+        if self.eat(&Token::DoubleColon) {
+            self.type_expression()?;
+
+            return Ok(None);
         }
 
+        let parameters = self.parameters()?;
         self.expect(&Token::Equals)?;
 
-        let parameters = if function {
-            let parameters = self.parameters()?;
-            self.expect(&Token::FatArrow)?;
-            parameters
-        } else {
-            Vec::new()
-        };
-
-        Ok(Definition {
+        Ok(Some(Definition {
             name,
             parameters,
             body: self.expression()?,
             span,
-        })
+        }))
+    }
+
+    fn type_expression(&mut self) -> Result<(), Error> {
+        self.type_atom()?;
+
+        if self.eat(&Token::Arrow) {
+            self.type_expression()?;
+        }
+
+        Ok(())
+    }
+
+    fn type_atom(&mut self) -> Result<(), Error> {
+        let span = self.span();
+
+        match self.peek() {
+            Some(Token::OpenBracket) => {
+                self.at += 1;
+                self.type_expression()?;
+
+                self.expect(&Token::CloseBracket)
+            }
+            Some(Token::OpenParen) => {
+                self.at += 1;
+                self.type_expression()?;
+
+                while self.eat(&Token::Comma) {
+                    self.type_expression()?;
+                }
+
+                self.expect(&Token::CloseParen)
+            }
+            Some(Token::OpenBrace) => self.record_type(),
+            _ => match self.take("a type")? {
+                Token::TypeIdentifier(_) => Ok(()),
+                found => Err(Error::Unexpected {
+                    span,
+                    wanted: "a type".into(),
+                    found: found.to_string(),
+                }),
+            },
+        }
+    }
+
+    fn record_type(&mut self) -> Result<(), Error> {
+        self.expect(&Token::OpenBrace)?;
+
+        while !self.eat(&Token::CloseBrace) {
+            self.name()?;
+            self.expect(&Token::DoubleColon)?;
+            self.type_expression()?;
+
+            if !self.eat(&Token::Comma) {
+                return self.expect(&Token::CloseBrace);
+            }
+        }
+
+        Ok(())
     }
 
     fn parameters(&mut self) -> Result<Vec<Parameter>, Error> {
-        let mut out = vec![self.parameter()?];
+        let mut out = Vec::new();
 
-        while self.eat(&Token::Comma) {
+        while matches!(self.peek(), Some(Token::Identifier(_) | Token::OpenBrace)) {
             out.push(self.parameter()?);
         }
 
@@ -95,91 +139,49 @@ impl Parser {
         Ok(Parameter::Fields(fields))
     }
 
-    fn skip_type(&mut self) -> Result<(), Error> {
-        loop {
-            match self.peek() {
-                Some(Token::Equals) | None => return Ok(()),
-                _ => self.at += 1,
-            }
-        }
-    }
-
     fn expression(&mut self) -> Result<Expr, Error> {
-        let mut left = self.applied()?;
-
-        while self.eat(&Token::Arrow) {
-            let right = self.applied()?;
-            let span = right.span;
-
-            left = match right.kind {
-                Kind::Call {
-                    function,
-                    mut arguments,
-                } => {
-                    arguments.insert(0, left);
-                    Expr {
-                        kind: Kind::Call {
-                            function,
-                            arguments,
-                        },
-                        span,
-                    }
-                }
-                _ => Expr {
-                    kind: Kind::Call {
-                        function: Box::new(right),
-                        arguments: vec![left],
-                    },
-                    span,
-                },
-            };
+        if self.peek() == Some(&Token::Let) {
+            return self.binding();
         }
 
-        Ok(left)
+        self.applied()
     }
 
     fn applied(&mut self) -> Result<Expr, Error> {
-        let mut left = self.atom()?;
+        let span = self.span();
+        let function = self.atom()?;
+        let mut arguments = Vec::new();
 
-        loop {
-            match self.peek() {
-                Some(Token::OpenParen) => {
-                    let span = self.span();
-                    self.at += 1;
-                    let mut arguments = Vec::new();
-
-                    while !self.eat(&Token::CloseParen) {
-                        arguments.push(self.expression()?);
-
-                        if !self.eat(&Token::Comma) {
-                            self.expect(&Token::CloseParen)?;
-                            break;
-                        }
-                    }
-
-                    left = Expr {
-                        kind: Kind::Call {
-                            function: Box::new(left),
-                            arguments,
-                        },
-                        span,
-                    };
-                }
-                Some(Token::OpenBrace) if matches!(left.kind, Kind::Name(_)) => {
-                    let argument = self.record()?;
-                    let span = argument.span;
-
-                    left = Expr {
-                        kind: Kind::Call {
-                            function: Box::new(left),
-                            arguments: vec![argument],
-                        },
-                        span,
-                    };
-                }
-                _ => return Ok(left),
-            }
+        while self.starts_atom() {
+            arguments.push(self.atom()?);
         }
+
+        if arguments.is_empty() {
+            return Ok(function);
+        }
+
+        Ok(Expr {
+            kind: Kind::Call {
+                function: Box::new(function),
+                arguments,
+            },
+            span,
+        })
+    }
+
+    fn starts_atom(&self) -> bool {
+        matches!(
+            self.peek(),
+            Some(
+                Token::Identifier(_)
+                    | Token::Number(_)
+                    | Token::Text(_)
+                    | Token::Colour(_)
+                    | Token::OpenBrace
+                    | Token::OpenBracket
+                    | Token::OpenParen
+            )
+        )
     }
 
     fn atom(&mut self) -> Result<Expr, Error> {
@@ -189,7 +191,6 @@ impl Parser {
             Some(Token::OpenBrace) => self.record(),
             Some(Token::OpenBracket) => self.list(),
             Some(Token::OpenParen) => self.grouped(),
-            Some(Token::Let) => self.binding(),
             _ => {
                 let kind = match self.take("an expression")? {
                     Token::Number(value) => Kind::Number(value),
@@ -336,6 +337,7 @@ impl Parser {
         match self.tokens.get(self.at) {
             Some(spanned) => {
                 self.at += 1;
+
                 Ok(spanned.token.clone())
             }
             None => Err(Error::UnexpectedEnd {
@@ -347,6 +349,7 @@ impl Parser {
     fn eat(&mut self, token: &Token) -> bool {
         if self.peek() == Some(token) {
             self.at += 1;
+
             return true;
         }
 

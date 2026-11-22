@@ -11,7 +11,7 @@ let paper = #ececf0
 
 let swatch :: Str -> Color -> Node
 let swatch id fill =
-    box { id, fill, width = 96, height = 64, radius = 12, at = (24, 24) } []
+    box { id, background = fill, width = 96, height = 64, radius = 12, at = (24, 24) } []
 
 let card :: Node
 let card =

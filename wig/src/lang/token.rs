@@ -2,8 +2,6 @@ use crate::color::Color;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Token {
-    Def,
-    Fn,
     Let,
     In,
     Identifier(String),
@@ -13,8 +11,7 @@ pub enum Token {
     Colour(Color),
     Equals,
     Arrow,
-    FatArrow,
-    Colon,
+    DoubleColon,
     Comma,
     OpenParen,
     CloseParen,
@@ -27,8 +24,6 @@ pub enum Token {
 impl std::fmt::Display for Token {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Def => write!(f, "def"),
-            Self::Fn => write!(f, "fn"),
             Self::Let => write!(f, "let"),
             Self::In => write!(f, "in"),
             Self::Identifier(name) => write!(f, "{name}"),
@@ -38,8 +33,7 @@ impl std::fmt::Display for Token {
             Self::Colour(_) => write!(f, "a colour"),
             Self::Equals => write!(f, "="),
             Self::Arrow => write!(f, "->"),
-            Self::FatArrow => write!(f, "=>"),
-            Self::Colon => write!(f, ":"),
+            Self::DoubleColon => write!(f, "::"),
             Self::Comma => write!(f, ","),
             Self::OpenParen => write!(f, "("),
             Self::CloseParen => write!(f, ")"),
