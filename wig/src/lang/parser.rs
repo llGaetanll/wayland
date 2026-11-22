@@ -2,6 +2,7 @@ use crate::lang::definition::Definition;
 use crate::lang::error::Error;
 use crate::lang::expr::Expr;
 use crate::lang::expr::Kind;
+use crate::lang::parameter::Parameter;
 use crate::lang::span::Span;
 use crate::lang::spanned::Spanned;
 use crate::lang::token::Token;
@@ -64,14 +65,34 @@ impl Parser {
         })
     }
 
-    fn parameters(&mut self) -> Result<Vec<String>, Error> {
-        let mut out = vec![self.name()?];
+    fn parameters(&mut self) -> Result<Vec<Parameter>, Error> {
+        let mut out = vec![self.parameter()?];
 
         while self.eat(&Token::Comma) {
-            out.push(self.name()?);
+            out.push(self.parameter()?);
         }
 
         Ok(out)
+    }
+
+    fn parameter(&mut self) -> Result<Parameter, Error> {
+        if !self.eat(&Token::OpenBrace) {
+            return Ok(Parameter::Name(self.name()?));
+        }
+
+        let mut fields = vec![self.name()?];
+
+        while self.eat(&Token::Comma) {
+            if self.peek() == Some(&Token::CloseBrace) {
+                break;
+            }
+
+            fields.push(self.name()?);
+        }
+
+        self.expect(&Token::CloseBrace)?;
+
+        Ok(Parameter::Fields(fields))
     }
 
     fn skip_type(&mut self) -> Result<(), Error> {
@@ -195,9 +216,19 @@ impl Parser {
         let mut fields = Vec::new();
 
         while !self.eat(&Token::CloseBrace) {
+            let span = self.span();
             let name = self.name()?;
-            self.expect(&Token::Equals)?;
-            fields.push((name, self.expression()?));
+
+            let value = if self.eat(&Token::Equals) {
+                self.expression()?
+            } else {
+                Expr {
+                    kind: Kind::Name(name.clone()),
+                    span,
+                }
+            };
+
+            fields.push((name, value));
 
             if !self.eat(&Token::Comma) {
                 self.expect(&Token::CloseBrace)?;

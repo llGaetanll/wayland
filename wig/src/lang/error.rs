@@ -61,6 +61,10 @@ pub enum Error {
         element: &'static str,
         field: &'static str,
     },
+    MissingArgument {
+        span: Span,
+        field: String,
+    },
     Cycle {
         name: String,
     },
@@ -116,6 +120,9 @@ impl Display for Error {
                 field,
             } => {
                 write!(f, "{span}: {element} needs a {field}")
+            }
+            Self::MissingArgument { span, field } => {
+                write!(f, "{span}: the record given here has no {field}")
             }
             Self::Cycle { name } => write!(f, "{name} is defined in terms of itself"),
             Self::NoEntry { name } => write!(f, "nothing is called {name}"),

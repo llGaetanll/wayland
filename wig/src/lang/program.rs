@@ -6,6 +6,7 @@ use crate::lang::error::Error;
 use crate::lang::expr::Expr;
 use crate::lang::expr::Kind;
 use crate::lang::lexer::tokens;
+use crate::lang::parameter::Parameter;
 use crate::lang::parser::Parser;
 use crate::lang::span::Span;
 use crate::lang::value::Value;
@@ -188,8 +189,11 @@ impl Program {
             return Err(Error::Cycle { name });
         }
 
-        let mut inner: Vec<(String, Value)> =
-            definition.parameters.iter().cloned().zip(values).collect();
+        let mut inner = Vec::new();
+
+        for (parameter, value) in definition.parameters.iter().zip(values) {
+            bind(parameter, value, span, &mut inner)?;
+        }
 
         running.push(name);
         let value = self.eval(&definition.body, &mut inner, running);
@@ -222,6 +226,43 @@ impl Program {
             }),
         }
     }
+}
+
+fn bind(
+    parameter: &Parameter,
+    value: Value,
+    span: Span,
+    out: &mut Vec<(String, Value)>,
+) -> Result<(), Error> {
+    let fields = match parameter {
+        Parameter::Name(name) => {
+            out.push((name.clone(), value));
+
+            return Ok(());
+        }
+        Parameter::Fields(fields) => fields,
+    };
+
+    let Value::Record(given) = value else {
+        return Err(Error::WrongType {
+            span,
+            wanted: "a record",
+            found: value.name(),
+        });
+    };
+
+    for field in fields {
+        let Some((_, value)) = given.iter().find(|(name, _)| name == field) else {
+            return Err(Error::MissingArgument {
+                span,
+                field: field.clone(),
+            });
+        };
+
+        out.push((field.clone(), value.clone()));
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]
@@ -279,6 +320,39 @@ mod tests {
         );
 
         assert_eq!(program.node("main").expect("the tree builds").id, "root");
+    }
+
+    #[test]
+    fn a_field_may_be_punned_and_a_parameter_destructured() {
+        let program = parse(
+            r#"
+            fn dot : { id : Str, at : (Num, Num) } -> Node =
+                { id, at } => box { id, at, width = 10 }
+
+            def main : Node = dot { id = "dot", at = (3, 4) }
+            "#,
+        );
+
+        let tree = program.node("main").expect("the tree builds");
+
+        assert_eq!(tree.id, "dot");
+        assert_eq!(tree.style.width, Some(10.0));
+        assert_eq!(tree.style.position.y, 4.0);
+    }
+
+    #[test]
+    fn a_record_missing_a_destructured_field_is_refused() {
+        let program = parse(
+            r#"
+            fn dot : { id : Str } -> Node = { id, fill } => box { id }
+            def main : Node = dot { id = "dot" }
+            "#,
+        );
+
+        assert!(matches!(
+            program.node("main"),
+            Err(Error::MissingArgument { .. })
+        ));
     }
 
     #[test]
