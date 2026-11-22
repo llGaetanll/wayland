@@ -1,0 +1,18 @@
+{
+  "grammars": [
+    {
+      "name": "wig",
+      "camelcase": "Wig",
+      "scope": "source.wig",
+      "path": ".",
+      "file-types": ["wig"],
+      "highlights": "queries/highlights.scm"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT",
+    "description": "wig grammar for tree-sitter",
+    "authors": [{ "name": "Gaetan Almela" }]
+  }
+}
