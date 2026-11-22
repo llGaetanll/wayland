@@ -15,7 +15,6 @@ pub enum Kind {
     Name(String),
     Record(Vec<(String, Expr)>),
     List(Vec<Expr>),
-    Tuple(Vec<Expr>),
     Field {
         record: Box<Expr>,
         name: String,

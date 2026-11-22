@@ -87,7 +87,6 @@ impl Program {
                 Ok(Value::Record(out))
             }
             Kind::List(items) => Ok(Value::List(self.each(items, locals, running)?)),
-            Kind::Tuple(items) => Ok(Value::Tuple(self.each(items, locals, running)?)),
             Kind::Let { name, value, body } => {
                 let value = self.eval(value, locals, running)?;
                 locals.push((name.clone(), value));
@@ -321,7 +320,7 @@ mod tests {
 
             let swatch :: Str -> Color -> Node
             let swatch id fill =
-                box { id, background = fill, width = 96, at = (4, 8) } []
+                box { id, background = fill, width = 96, at = { x = 4, y = 8 } } []
 
             let main :: Node
             let main =
@@ -362,11 +361,11 @@ mod tests {
     fn a_field_may_be_punned_and_a_parameter_destructured() {
         let program = parse(
             r#"
-            let dot :: { id :: Str, at :: (Num, Num) } -> Node
+            let dot :: { id :: Str, at :: { x :: Num, y :: Num } } -> Node
             let dot { id, at } = box { id, at, width = 10 }
 
             let main :: Node
-            let main = dot { id = "dot", at = (3, 4) }
+            let main = dot { id = "dot", at = { x = 3, y = 4 } }
             "#,
         );
 
@@ -450,6 +449,16 @@ mod tests {
                 wanted: "a record",
                 ..
             })
+        ));
+    }
+
+    #[test]
+    fn a_position_with_a_field_it_does_not_have_is_refused() {
+        let program = parse(r#"let main = box { id = "root", at = { x = 1, z = 2 } }"#);
+
+        assert!(matches!(
+            program.node("main"),
+            Err(Error::UnknownField { .. })
         ));
     }
 

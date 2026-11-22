@@ -114,17 +114,31 @@ fn colour(value: Value, span: Span) -> Result<Color, Error> {
 }
 
 fn position(value: Value, span: Span) -> Result<Position, Error> {
-    match value {
-        Value::Tuple(items) if items.len() == 2 => Ok(Position::at(
-            number(items[0].clone(), span)?,
-            number(items[1].clone(), span)?,
-        )),
-        found => Err(Error::WrongType {
+    let Value::Record(fields) = value else {
+        return Err(Error::WrongType {
             span,
-            wanted: "a pair of numbers",
-            found: found.name(),
-        }),
+            wanted: "a position",
+            found: value.name(),
+        });
+    };
+
+    let mut position = Position::at(0.0, 0.0);
+
+    for (field, value) in fields {
+        match field.as_str() {
+            "x" => position.x = number(value, span)?,
+            "y" => position.y = number(value, span)?,
+            field => {
+                return Err(Error::UnknownField {
+                    span,
+                    element: "a position",
+                    field: field.to_owned(),
+                })
+            }
+        }
     }
+
+    Ok(position)
 }
 
 fn nodes(value: Value, span: Span) -> Result<Vec<Node>, Error> {

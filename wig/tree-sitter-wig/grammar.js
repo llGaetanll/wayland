@@ -35,17 +35,17 @@ module.exports = grammar({
         $.type_identifier,
         $.function_type,
         $.list_type,
-        $.tuple_type,
         $.record_type,
+        $.parenthesized_type,
       ),
 
     function_type: ($) => prec.right(seq($._type, "->", $._type)),
 
     list_type: ($) => seq("[", $._type, "]"),
 
-    tuple_type: ($) => seq("(", $._type, repeat1(seq(",", $._type)), ")"),
-
     record_type: ($) => seq("{", optional(comma($.type_field)), "}"),
+
+    parenthesized_type: ($) => seq("(", $._type, ")"),
 
     type_field: ($) =>
       seq(field("name", $.identifier), "::", field("type", $._type)),
@@ -74,7 +74,6 @@ module.exports = grammar({
         $.colour,
         $.record,
         $.list,
-        $.tuple,
         $.parenthesized,
       ),
 
@@ -90,9 +89,6 @@ module.exports = grammar({
       ),
 
     list: ($) => seq("[", optional(comma($._expression)), "]"),
-
-    tuple: ($) =>
-      seq("(", $._expression, repeat1(seq(",", $._expression)), ")"),
 
     parenthesized: ($) => seq("(", $._expression, ")"),
 

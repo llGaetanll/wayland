@@ -8,7 +8,6 @@ pub enum Value {
     Colour(Color),
     Record(Vec<(String, Value)>),
     List(Vec<Value>),
-    Tuple(Vec<Value>),
     Element(Node),
     Function(String),
 }
@@ -21,7 +20,6 @@ impl Value {
             Self::Colour(_) => "a colour",
             Self::Record(_) => "a record",
             Self::List(_) => "a list",
-            Self::Tuple(_) => "a tuple",
             Self::Element(_) => "a node",
             Self::Function(_) => "a function",
         }

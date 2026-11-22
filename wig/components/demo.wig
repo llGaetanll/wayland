@@ -3,9 +3,9 @@
 let main :: Node
 let main =
     panel { id = "card", width = 320, height = 200 } [
-        swatch  { id = "swatch", fill = theme.accent, at = (24, 24) },
-        label   { id = "title",  content = "wig",     at = (24, 104) },
-        divider { id = "rule",   width = 272,         at = (24, 134) },
-        dot     { id = "first",  fill = theme.accent, at = (24, 156) },
-        dot     { id = "second", fill = theme.muted,  at = (42, 156) },
-        dot     { id = "third",  fill = theme.muted,  at = (60, 156) } ]
+        swatch { id = "swatch", fill = theme.accent, at = { x = 24, y = 24 } },
+        label { id = "title", content = "wig", at = { x = 24, y = 104 } },
+        divider { id = "rule", width = 272, at = { x = 24, y = 134 } },
+        dot { id = "first", fill = theme.accent, at = { x = 24, y = 156 } },
+        dot { id = "second", fill = theme.muted, at = { x = 42, y = 156 } },
+        dot { id = "third", fill = theme.muted, at = { x = 60, y = 156 } } ]

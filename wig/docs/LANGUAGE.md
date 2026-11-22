@@ -20,9 +20,9 @@ let panel { id, width, height } cs =
 let main :: Node
 let main =
     panel { id = "card", width = 320, height = 200 } [
-        swatch  { id = "swatch",    fill = accent, at = (24, 24) },
-        label   { id = "title",  content = "wig",  at = (24, 104) },
-        divider { id = "rule",     width = 272,    at = (24, 134) } ]
+        swatch  { id = "swatch",    fill = accent, at = { x = 24, y = 24 } },
+        label   { id = "title",  content = "wig",  at = { x = 24, y = 104 } },
+        divider { id = "rule",     width = 272,    at = { x = 24, y = 134 } } ]
 ```
 
 Attributes are a record, not positional arguments, because an element has many
@@ -35,8 +35,10 @@ A field is read back out with `.`: `theme.paper`, and `theme.ink.paper` for a
 record inside a record. It binds tighter than application, so `panel theme.ink`
 passes one argument rather than two. A palette is therefore one record a
 component can take whole, instead of loose definitions it has to name one by
-one. Nothing reads into a tuple: `at` can be passed along but not taken apart,
-which is why there is no arithmetic worth having yet.
+one. There are no tuples: a position is `{ x = 24, y = 24 }`, so one accessor
+reaches everything a program can hold. A tuple would have needed a second kind
+of accessor to serve one field, and `at.x` is what arithmetic will derive a
+layout from.
 
 Children are the second argument, an ordinary list. There is no block syntax
 and no indentation rule: the formatting above is a convention a formatter can
@@ -56,9 +58,9 @@ UI language writes far more colours than comments.
 `let name = value in body` is the same keyword inside an expression, told
 apart by the `in`, and costs the grammar nothing.
 
-Present: records, field access, lists, tuples, application, `let .. in`.
+Present: records, field access, lists, application, `let .. in`.
 Absent: state, effects, pattern matching, conditionals, arithmetic, imports,
-lambdas, and any way to pipe.
+lambdas, tuples, and any way to pipe.
 
 `tree-sitter-wig/install.sh` builds the parser and points neovim at it without
 writing anything into the neovim config.
@@ -72,7 +74,7 @@ cannot do is a language feature:
   directory is concatenated. This is the one that hurts now.
 - **Arithmetic.** No `+` or `-`, so nothing can be derived: every size and
   position is a literal, and a component cannot place its own children
-  relative to itself. It needs a way into a tuple first, or positions need to
-  become records.
+  relative to itself. Positions are records now, so `at.x` is there waiting
+  for it.
 - **Layout.** Every child is placed by hand, so components take `x` and `y`
   arguments that a layout would own instead.

@@ -75,10 +75,6 @@ impl Parser {
                 self.at += 1;
                 self.type_expression()?;
 
-                while self.eat(&Token::Comma) {
-                    self.type_expression()?;
-                }
-
                 self.expect(&Token::CloseParen)
             }
             Some(Token::OpenBrace) => self.record_type(),
@@ -283,30 +279,11 @@ impl Parser {
     }
 
     fn grouped(&mut self) -> Result<Expr, Error> {
-        let span = self.span();
         self.expect(&Token::OpenParen)?;
-        let first = self.expression()?;
-
-        if self.eat(&Token::CloseParen) {
-            return Ok(first);
-        }
-
-        let mut items = vec![first];
-
-        while self.eat(&Token::Comma) {
-            if self.peek() == Some(&Token::CloseParen) {
-                break;
-            }
-
-            items.push(self.expression()?);
-        }
-
+        let inner = self.expression()?;
         self.expect(&Token::CloseParen)?;
 
-        Ok(Expr {
-            kind: Kind::Tuple(items),
-            span,
-        })
+        Ok(inner)
     }
 
     fn binding(&mut self) -> Result<Expr, Error> {
