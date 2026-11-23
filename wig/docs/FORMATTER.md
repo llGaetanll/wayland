@@ -12,19 +12,28 @@ of them first.
 
 ## Where it should be built
 
-On tree-sitter, not on `src/lang/`.
+On `src/lang/`, ours, not on tree-sitter. The grammar is there to make an
+editor highlight wig; the toolchain should not depend on it to do a job this
+central, and a second parser is a second answer to what a program means.
 
-The Rust lexer throws comments away. It has to be told where a token starts
-and nothing else, which is right for compiling and fatal for formatting: a
-formatter that loses `--[[ .. ]]--` is not a formatter. Retaining comments as
-trivia on every token would mean a second, lossless path through the lexer and
-parser that only one caller uses.
+That makes the lexer throwing comments away a mistake rather than a
+constraint. It is the only reason the formatter looked like someone else's
+job, and the fix belongs in the lexer: a comment is a token like any other,
+kept in the stream with its span, and the parser skips the ones it does not
+want. Everything that reads wig then reads the same wig.
 
-`tree-sitter-wig` already has what is needed. Comments are `extras`, so they
-sit in the tree, the tree spans the whole file by construction, and the
-grammar is maintained anyway as the definition of wig. A formatter is then a
-walk over that tree, and `tree-sitter parse` over `components/` is already the
-test that the grammar and the files agree.
+Two things have to grow for that to be enough:
+
+- **Comments attach to something.** A comment above a definition belongs to
+  that definition; one at the end of a line belongs to that line. Keeping
+  them in the token stream is what makes either possible; deciding which is
+  the formatter's problem, and the simple rule — a comment on its own line
+  leads the next declaration, a comment after code trails that line — covers
+  every comment in the repo today.
+- **A span is a range.** `Span` is one line and one column, the place an error
+  points at. A formatter needs to know where a construct ends as well as
+  where it starts, so spans want an end, which errors can use too: a message
+  can underline a whole record rather than its opening brace.
 
 ## What it decides
 
@@ -73,6 +82,10 @@ Formatting every `.wig` file in the repo should be a no-op once it exists, and
 a test that asserts so is what keeps the files and the formatter honest — the
 same trick as the `include_str!` tests that keep the sources and the parser
 honest.
+
+A third property is free once comments are tokens: formatting loses nothing.
+Strip the formatting from a file and from its formatted self, and the two
+token streams, comments included, are identical.
 
 ## What it waits for
 
