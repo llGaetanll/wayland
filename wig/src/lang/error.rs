@@ -32,6 +32,14 @@ pub enum Error {
     UnexpectedEnd {
         wanted: String,
     },
+    NoSignature {
+        span: Span,
+        name: String,
+    },
+    NoEquation {
+        span: Span,
+        name: String,
+    },
     Duplicate {
         span: Span,
         name: String,
@@ -98,6 +106,12 @@ impl Display for Error {
                 found,
             } => write!(f, "{span}: wanted {wanted}, found {found}"),
             Self::UnexpectedEnd { wanted } => write!(f, "the file ends while wanting {wanted}"),
+            Self::NoSignature { span, name } => {
+                write!(f, "{span}: {name} is defined without a type signature")
+            }
+            Self::NoEquation { span, name } => {
+                write!(f, "{span}: {name} has a type signature but no definition")
+            }
             Self::Duplicate { span, name } => write!(f, "{span}: {name} is defined twice"),
             Self::Unknown { span, name } => write!(f, "{span}: nothing is called {name}"),
             Self::NotCallable { span } => write!(f, "{span}: this is not a function"),

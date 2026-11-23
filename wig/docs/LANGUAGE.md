@@ -79,10 +79,23 @@ UI language writes far more colours than comments.
 `let name = value in body` is the same keyword inside an expression, told
 apart by the `in`, and costs the grammar nothing.
 
+Every definition carries a signature, and one without it is an error naming
+it. That is not politeness: with a declared type for everything at the top
+level, a checker can check a body against a known type instead of inferring
+one, which is what keeps records out of row polymorphism and the language out
+of type classes. A signature must sit directly above its equation.
+
+A record type is exact. It lists the fields a value of it has, all of them,
+and there is no way to mark one optional. That makes `box { id }` and
+`box { id, background }` two different record types, so `box` and `text` are
+the one place a checker will need a rule of its own: their attributes are
+checked field by field against what the element accepts, which is what the
+evaluator already does, one step earlier.
+
 Present: records, field access, lists, arithmetic, application, `let .. in`.
 Absent: state, effects, pattern matching, conditionals, imports, lambdas,
-tuples, partial application, and any way to pipe. Types parse and are
-discarded: nothing is checked yet.
+tuples, partial application, optional fields, named types, and any way to
+pipe. Types are parsed and kept; nothing is checked yet.
 
 `tree-sitter-wig/install.sh` builds the parser and points neovim at it without
 writing anything into the neovim config.

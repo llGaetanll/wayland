@@ -4,9 +4,11 @@ use crate::lang::expr::Expr;
 use crate::lang::expr::Kind;
 use crate::lang::operator::Operator;
 use crate::lang::parameter::Parameter;
+use crate::lang::r#type::Type;
 use crate::lang::span::Span;
 use crate::lang::spanned::Spanned;
 use crate::lang::token::Token;
+use crate::lang::type_field::TypeField;
 
 pub struct Parser {
     tokens: Vec<Spanned>,
@@ -20,67 +22,89 @@ impl Parser {
 
     pub fn definitions(&mut self) -> Result<Vec<Definition>, Error> {
         let mut out = Vec::new();
+        let mut declared: Option<(String, Type, Span)> = None;
 
         while self.peek().is_some() {
-            if let Some(definition) = self.declaration()? {
-                out.push(definition);
+            let span = self.span();
+            self.expect(&Token::Let)?;
+            let name = self.name()?;
+
+            if self.eat(&Token::DoubleColon) {
+                let signature = self.type_expression()?;
+
+                if let Some((earlier, _, span)) = declared {
+                    return Err(Error::NoEquation {
+                        span,
+                        name: earlier,
+                    });
+                }
+
+                declared = Some((name, signature, span));
+                continue;
             }
+
+            let parameters = self.parameters()?;
+            self.expect(&Token::Equals)?;
+            let body = self.expression()?;
+
+            match declared.take() {
+                Some((earlier, signature, span)) if earlier == name => out.push(Definition {
+                    name,
+                    signature,
+                    parameters,
+                    body,
+                    span,
+                }),
+                Some((earlier, _, span)) => {
+                    return Err(Error::NoEquation {
+                        span,
+                        name: earlier,
+                    })
+                }
+                None => return Err(Error::NoSignature { span, name }),
+            }
+        }
+
+        if let Some((name, _, span)) = declared {
+            return Err(Error::NoEquation { span, name });
         }
 
         Ok(out)
     }
 
-    fn declaration(&mut self) -> Result<Option<Definition>, Error> {
-        let span = self.span();
-        self.expect(&Token::Let)?;
-        let name = self.name()?;
-
-        if self.eat(&Token::DoubleColon) {
-            self.type_expression()?;
-
-            return Ok(None);
-        }
-
-        let parameters = self.parameters()?;
-        self.expect(&Token::Equals)?;
-
-        Ok(Some(Definition {
-            name,
-            parameters,
-            body: self.expression()?,
-            span,
-        }))
-    }
-
-    fn type_expression(&mut self) -> Result<(), Error> {
-        self.type_atom()?;
+    fn type_expression(&mut self) -> Result<Type, Error> {
+        let left = self.type_atom()?;
 
         if self.eat(&Token::Arrow) {
-            self.type_expression()?;
+            let right = self.type_expression()?;
+
+            return Ok(Type::Function(Box::new(left), Box::new(right)));
         }
 
-        Ok(())
+        Ok(left)
     }
 
-    fn type_atom(&mut self) -> Result<(), Error> {
+    fn type_atom(&mut self) -> Result<Type, Error> {
         let span = self.span();
 
         match self.peek() {
             Some(Token::OpenBracket) => {
                 self.at += 1;
-                self.type_expression()?;
+                let of = self.type_expression()?;
+                self.expect(&Token::CloseBracket)?;
 
-                self.expect(&Token::CloseBracket)
+                Ok(Type::List(Box::new(of)))
             }
             Some(Token::OpenParen) => {
                 self.at += 1;
-                self.type_expression()?;
+                let inner = self.type_expression()?;
+                self.expect(&Token::CloseParen)?;
 
-                self.expect(&Token::CloseParen)
+                Ok(inner)
             }
             Some(Token::OpenBrace) => self.record_type(),
             _ => match self.take("a type")? {
-                Token::TypeIdentifier(_) => Ok(()),
+                Token::TypeIdentifier(name) => Ok(Type::Name(name)),
                 found => Err(Error::Unexpected {
                     span,
                     wanted: "a type".into(),
@@ -90,20 +114,24 @@ impl Parser {
         }
     }
 
-    fn record_type(&mut self) -> Result<(), Error> {
+    fn record_type(&mut self) -> Result<Type, Error> {
         self.expect(&Token::OpenBrace)?;
+        let mut fields = Vec::new();
 
         while !self.eat(&Token::CloseBrace) {
-            self.name()?;
+            let name = self.name()?;
             self.expect(&Token::DoubleColon)?;
-            self.type_expression()?;
+            let of = self.type_expression()?;
+
+            fields.push(TypeField { name, of });
 
             if !self.eat(&Token::Comma) {
-                return self.expect(&Token::CloseBrace);
+                self.expect(&Token::CloseBrace)?;
+                break;
             }
         }
 
-        Ok(())
+        Ok(Type::Record(fields))
     }
 
     fn parameters(&mut self) -> Result<Vec<Parameter>, Error> {

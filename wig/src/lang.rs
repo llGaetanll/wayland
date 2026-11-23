@@ -10,4 +10,6 @@ pub mod program;
 pub mod span;
 pub mod spanned;
 pub mod token;
+pub mod r#type;
+pub mod type_field;
 pub mod value;

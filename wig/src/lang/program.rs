@@ -9,6 +9,7 @@ use crate::lang::lexer::Lexer;
 use crate::lang::operator::Operator;
 use crate::lang::parameter::Parameter;
 use crate::lang::parser::Parser;
+use crate::lang::r#type::Type;
 use crate::lang::span::Span;
 use crate::lang::value::Value;
 use crate::node::Node;
@@ -35,6 +36,12 @@ impl Program {
         }
 
         Ok(Self { definitions })
+    }
+
+    pub fn signature(&self, name: &str) -> Option<&Type> {
+        self.definitions
+            .get(name)
+            .map(|definition| &definition.signature)
     }
 
     pub fn names(&self) -> Vec<&str> {
@@ -348,6 +355,7 @@ mod tests {
     use crate::element::Element;
     use crate::lang::error::Error;
     use crate::lang::program::Program;
+    use crate::lang::r#type::Type;
 
     const UI: &str = include_str!("../../components/ui.wig");
     const DEMO: &str = include_str!("../../components/demo.wig");
@@ -490,7 +498,8 @@ mod tests {
 
     #[test]
     fn subtraction_is_left_associative() {
-        let program = parse(r#"let main = box { id = "root", width = 10 - 3 - 2 }"#);
+        let program =
+            parse(r#"let main :: Node let main = box { id = "root", width = 10 - 3 - 2 }"#);
 
         assert_eq!(
             program.node("main").expect("the tree builds").style.width,
@@ -533,7 +542,7 @@ mod tests {
 
     #[test]
     fn a_division_by_zero_is_refused() {
-        let program = parse(r#"let main = box { id = "root", width = 10 / 0 }"#);
+        let program = parse(r#"let main :: Node let main = box { id = "root", width = 10 / 0 }"#);
 
         assert!(matches!(
             program.node("main"),
@@ -543,7 +552,8 @@ mod tests {
 
     #[test]
     fn arithmetic_on_something_that_is_not_a_number_is_refused() {
-        let program = parse(r#"let main = box { id = "root", width = #c84b31 + 1 }"#);
+        let program =
+            parse(r#"let main :: Node let main = box { id = "root", width = #c84b31 + 1 }"#);
 
         assert!(matches!(
             program.node("main"),
@@ -558,7 +568,10 @@ mod tests {
     fn a_field_a_record_does_not_have_is_refused() {
         let program = parse(
             r#"
+            let theme :: { paper :: Color }
             let theme = { paper = #ececf0 }
+
+            let main :: Node
             let main = box { id = "root", background = theme.accent }
             "#,
         );
@@ -571,7 +584,7 @@ mod tests {
 
     #[test]
     fn a_field_of_something_that_is_not_a_record_is_refused() {
-        let program = parse(r#"let main = box { id = "root", width = 10.x }"#);
+        let program = parse(r#"let main :: Node let main = box { id = "root", width = 10.x }"#);
 
         assert!(matches!(
             program.node("main"),
@@ -584,7 +597,8 @@ mod tests {
 
     #[test]
     fn a_position_with_a_field_it_does_not_have_is_refused() {
-        let program = parse(r#"let main = box { id = "root", at = { x = 1, z = 2 } }"#);
+        let program =
+            parse(r#"let main :: Node let main = box { id = "root", at = { x = 1, z = 2 } }"#);
 
         assert!(matches!(
             program.node("main"),
@@ -612,7 +626,7 @@ mod tests {
 
     #[test]
     fn a_node_without_an_id_is_refused() {
-        let program = parse("let main = box { width = 10 }");
+        let program = parse("let main :: Node let main = box { width = 10 }");
 
         assert!(matches!(
             program.node("main"),
@@ -622,14 +636,52 @@ mod tests {
 
     #[test]
     fn children_given_to_text_are_refused() {
-        let program = parse(r#"let main = text { id = "t", content = "hi" } []"#);
+        let program = parse(r#"let main :: Node let main = text { id = "t", content = "hi" } []"#);
 
         assert!(matches!(program.node("main"), Err(Error::Arity { .. })));
     }
 
     #[test]
+    fn a_definition_without_a_signature_is_refused() {
+        assert!(matches!(
+            Program::parse(r#"let main = box { id = "root" }"#),
+            Err(Error::NoSignature { .. })
+        ));
+    }
+
+    #[test]
+    fn a_signature_without_a_definition_is_refused() {
+        assert!(matches!(
+            Program::parse("let main :: Node let other :: Node let other = other"),
+            Err(Error::NoEquation { .. })
+        ));
+    }
+
+    #[test]
+    fn a_signature_is_kept_for_the_definition_it_belongs_to() {
+        let program = parse(
+            r#"
+            let half :: Num -> Num
+            let half n = n / 2
+
+            let main :: Node
+            let main = box { id = "root", width = half 20 }
+            "#,
+        );
+
+        assert_eq!(
+            program.signature("half").map(Type::to_string).as_deref(),
+            Some("Num -> Num")
+        );
+        assert_eq!(
+            program.signature("main").map(Type::to_string).as_deref(),
+            Some("Node")
+        );
+    }
+
+    #[test]
     fn a_definition_in_terms_of_itself_is_refused() {
-        let program = parse("let main = main");
+        let program = parse("let main :: Node let main = main");
 
         assert!(matches!(program.node("main"), Err(Error::Cycle { .. })));
     }
