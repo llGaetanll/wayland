@@ -6,6 +6,7 @@ pub mod lexer;
 pub mod operator;
 pub mod parameter;
 pub mod parser;
+pub mod place;
 pub mod program;
 pub mod span;
 pub mod spanned;

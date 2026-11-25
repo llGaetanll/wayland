@@ -1,5 +1,6 @@
 use crate::color::Color;
 use crate::lang::error::Error;
+use crate::lang::place::Place;
 use crate::lang::span::Span;
 use crate::lang::spanned::Spanned;
 use crate::lang::token::Token;
@@ -48,8 +49,9 @@ impl Lexer {
                 continue;
             }
 
-            let span = self.span();
-            let token = self.token(span)?;
+            let start = self.place();
+            let token = self.token(start)?;
+            let span = Span::new(start, self.place());
 
             out.push(Spanned { token, span });
         }
@@ -57,7 +59,7 @@ impl Lexer {
         Ok(out)
     }
 
-    fn token(&mut self, span: Span) -> Result<Token, Error> {
+    fn token(&mut self, start: Place) -> Result<Token, Error> {
         let found = self.characters[self.at];
 
         match found {
@@ -84,15 +86,18 @@ impl Lexer {
 
                 Ok(Token::DoubleColon)
             }
-            '"' => self.text(span),
-            '#' => self.colour(span),
-            found if found.is_ascii_digit() => self.number(span),
+            '"' => self.text(start),
+            '#' => self.colour(start),
+            found if found.is_ascii_digit() => self.number(start),
             found if found.is_alphabetic() || found == '_' => Ok(self.word()),
-            found => Err(Error::UnknownCharacter { span, found }),
+            found => Err(Error::UnknownCharacter {
+                span: Span::new(start, Place::new(start.line, start.column + 1)),
+                found,
+            }),
         }
     }
 
-    fn text(&mut self, span: Span) -> Result<Token, Error> {
+    fn text(&mut self, start: Place) -> Result<Token, Error> {
         let mut value = String::new();
         self.at += 1;
 
@@ -119,16 +124,20 @@ impl Lexer {
             }
         }
 
-        Err(Error::UnterminatedText { span })
+        Err(Error::UnterminatedText {
+            span: Span::new(start, self.place()),
+        })
     }
 
-    fn colour(&mut self, span: Span) -> Result<Token, Error> {
+    fn colour(&mut self, start: Place) -> Result<Token, Error> {
         let digits: String = self.characters[self.at + 1..]
             .iter()
             .take_while(|found| found.is_ascii_hexdigit())
             .collect();
 
         self.at += digits.len() + 1;
+
+        let span = Span::new(start, self.place());
 
         let byte = |range: std::ops::Range<usize>| -> Result<u8, Error> {
             u8::from_str_radix(&digits[range], 16).map_err(|_| Error::BadColour {
@@ -157,7 +166,7 @@ impl Lexer {
         Ok(Token::Colour(colour))
     }
 
-    fn number(&mut self, span: Span) -> Result<Token, Error> {
+    fn number(&mut self, start: Place) -> Result<Token, Error> {
         let mut found = self.digits();
 
         if self.look(0) == Some('.') && self.look(1).is_some_and(|found| found.is_ascii_digit()) {
@@ -168,7 +177,10 @@ impl Lexer {
 
         match found.parse() {
             Ok(value) => Ok(Token::Number(value)),
-            Err(_) => Err(Error::BadNumber { span, found }),
+            Err(_) => Err(Error::BadNumber {
+                span: Span::new(start, self.place()),
+                found,
+            }),
         }
     }
 
@@ -200,7 +212,7 @@ impl Lexer {
     }
 
     fn block_comment(&mut self) -> Result<(), Error> {
-        let span = self.span();
+        let start = self.place();
         self.at += OPEN_COMMENT.len();
 
         while let Some(found) = self.look(0) {
@@ -218,7 +230,9 @@ impl Lexer {
             self.at += 1;
         }
 
-        Err(Error::UnterminatedComment { span })
+        Err(Error::UnterminatedComment {
+            span: Span::new(start, self.place()),
+        })
     }
 
     fn rest_of_line(&mut self) {
@@ -254,7 +268,7 @@ impl Lexer {
             .all(|(offset, found)| self.look(offset) == Some(*found))
     }
 
-    fn span(&self) -> Span {
-        Span::new(self.line, self.at - self.start_of_line + 1)
+    fn place(&self) -> Place {
+        Place::new(self.line, self.at - self.start_of_line + 1)
     }
 }

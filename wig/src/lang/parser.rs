@@ -48,13 +48,15 @@ impl Parser {
             let body = self.expression()?;
 
             match declared.take() {
-                Some((earlier, signature, span)) if earlier == name => out.push(Definition {
-                    name,
-                    signature,
-                    parameters,
-                    body,
-                    span,
-                }),
+                Some((earlier, signature, declaration)) if earlier == name => {
+                    out.push(Definition {
+                        name,
+                        signature,
+                        parameters,
+                        body,
+                        span: declaration.to(self.ended()),
+                    })
+                }
                 Some((earlier, _, span)) => {
                     return Err(Error::NoEquation {
                         span,
@@ -188,9 +190,8 @@ impl Parser {
                 _ => return Ok(left),
             };
 
-            let span = self.span();
             self.at += 1;
-            left = binary(operator, left, self.product()?, span);
+            left = binary(operator, left, self.product()?);
         }
     }
 
@@ -204,9 +205,8 @@ impl Parser {
                 _ => return Ok(left),
             };
 
-            let span = self.span();
             self.at += 1;
-            left = binary(operator, left, self.negated()?, span);
+            left = binary(operator, left, self.negated()?);
         }
     }
 
@@ -214,9 +214,11 @@ impl Parser {
         let span = self.span();
 
         if self.eat(&Token::Minus) {
+            let inner = self.negated()?;
+
             return Ok(Expr {
-                kind: Kind::Negate(Box::new(self.negated()?)),
-                span,
+                kind: Kind::Negate(Box::new(inner)),
+                span: span.to(self.ended()),
             });
         }
 
@@ -227,8 +229,8 @@ impl Parser {
         let mut left = self.atom()?;
 
         while self.starts_atom() {
-            let span = self.span();
             let argument = self.atom()?;
+            let span = left.span.to(argument.span);
 
             left = Expr {
                 kind: Kind::Apply {
@@ -261,7 +263,7 @@ impl Parser {
         let mut left = self.simple()?;
 
         while self.eat(&Token::Dot) {
-            let span = self.span();
+            let from = left.span;
             let name = self.name()?;
 
             left = Expr {
@@ -269,7 +271,7 @@ impl Parser {
                     record: Box::new(left),
                     name,
                 },
-                span,
+                span: from.to(self.ended()),
             };
         }
 
@@ -331,7 +333,7 @@ impl Parser {
 
         Ok(Expr {
             kind: Kind::Record(fields),
-            span,
+            span: span.to(self.ended()),
         })
     }
 
@@ -351,7 +353,7 @@ impl Parser {
 
         Ok(Expr {
             kind: Kind::List(items),
-            span,
+            span: span.to(self.ended()),
         })
     }
 
@@ -371,13 +373,15 @@ impl Parser {
         let value = Box::new(self.expression()?);
         self.expect(&Token::In)?;
 
+        let body = self.expression()?;
+
         Ok(Expr {
             kind: Kind::Let {
                 name,
                 value,
-                body: Box::new(self.expression()?),
+                body: Box::new(body),
             },
-            span,
+            span: span.to(self.ended()),
         })
     }
 
@@ -396,6 +400,14 @@ impl Parser {
 
     fn peek(&self) -> Option<&Token> {
         self.tokens.get(self.at).map(|spanned| &spanned.token)
+    }
+
+    fn ended(&self) -> Span {
+        self.tokens
+            .get(self.at.saturating_sub(1))
+            .or_else(|| self.tokens.last())
+            .map(|spanned| spanned.span)
+            .unwrap_or_default()
     }
 
     fn span(&self) -> Span {
@@ -446,7 +458,9 @@ impl Parser {
     }
 }
 
-fn binary(operator: Operator, left: Expr, right: Expr, span: Span) -> Expr {
+fn binary(operator: Operator, left: Expr, right: Expr) -> Expr {
+    let span = left.span.to(right.span);
+
     Expr {
         kind: Kind::Binary {
             operator,
@@ -454,5 +468,22 @@ fn binary(operator: Operator, left: Expr, right: Expr, span: Span) -> Expr {
             right: Box::new(right),
         },
         span,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::lang::lexer::Lexer;
+    use crate::lang::parser::Parser;
+
+    #[test]
+    fn a_span_reaches_the_end_of_what_it_covers() {
+        let source = "let main :: Node\nlet main = box { id = \"root\" } []";
+        let tokens = Lexer::new(source).tokens().expect("the source lexes");
+        let definitions = Parser::new(tokens).definitions().expect("it parses");
+        let span = definitions[0].span;
+
+        assert_eq!((span.start.line, span.start.column), (1, 1));
+        assert_eq!((span.end.line, span.end.column), (2, 34));
     }
 }
