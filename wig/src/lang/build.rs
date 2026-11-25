@@ -162,3 +162,52 @@ fn nodes(value: Value, span: Span) -> Result<Vec<Node>, Error> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::color::Color;
+    use crate::lang::attributes::attributes;
+    use crate::lang::attributes::ELEMENTS;
+    use crate::lang::build::element;
+    use crate::lang::r#type::Type;
+    use crate::lang::span::Span;
+    use crate::lang::value::Value;
+
+    fn sample(of: &Type) -> Value {
+        match of {
+            Type::Name(name) if name == "Num" => Value::Number(1.0),
+            Type::Name(name) if name == "Str" => Value::Text("x".to_owned()),
+            Type::Name(name) if name == "Color" => Value::Colour(Color::rgb(1, 2, 3)),
+            Type::Record(fields) => Value::Record(
+                fields
+                    .iter()
+                    .map(|field| (field.name.clone(), sample(&field.of)))
+                    .collect(),
+            ),
+            of => panic!("nothing samples {of}"),
+        }
+    }
+
+    #[test]
+    fn every_attribute_the_checker_knows_is_one_the_builder_takes() {
+        for element_name in ELEMENTS {
+            let declared = attributes(element_name).expect("the element has attributes");
+
+            for attribute in &declared {
+                let fields: Vec<(String, Value)> = declared
+                    .iter()
+                    .filter(|other| other.required || other.name == attribute.name)
+                    .map(|other| (other.name.to_owned(), sample(&other.of)))
+                    .collect();
+
+                let built = element(element_name, fields, None, Span::default());
+
+                assert!(
+                    built.is_ok(),
+                    "{element_name} will not take {}",
+                    attribute.name
+                );
+            }
+        }
+    }
+}

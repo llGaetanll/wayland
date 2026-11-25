@@ -105,15 +105,35 @@ be empty, and a field that has a default when it is left out. Elements want
 the third. A `Str` that might be nothing wants the second, which an `Option`
 would do if anything needed one yet. The first, nothing needs.
 
-`box` and `text` are still the one place a checker will need a rule of its
-own, because their attribute records vary from call to call and their defaults
-live in Rust. Writing their signatures in wig, with defaults, is what would
-retire that rule and make an element an ordinary function again.
+`box` and `text` are the one place the checker has a rule of its own, because
+their attribute records vary from call to call and their defaults live in
+Rust. The attributes each element takes are declared in
+`src/lang/attributes.rs`, and a call's record is checked field by field
+against them. Writing those
+signatures in wig instead, with defaults, is what would retire the rule and
+make an element an ordinary function again.
 
-Present: records, field access, lists, arithmetic, application, `let .. in`.
-Absent: state, effects, pattern matching, conditionals, imports, lambdas,
-tuples, partial application, optional fields, `Option`, named types, and any
-way to pipe. Types are parsed and kept; nothing is checked yet.
+Every definition is checked before a program runs. The checker is
+monomorphic and bidirectional: it checks a body against the type its
+signature declares rather than inferring one, and it has no type variables,
+because with no lambdas and nothing like `map` there is nothing yet for a
+variable to stand for. When those arrive, variables arrive with them.
+
+What that catches, before anything is evaluated: a body that is not what its
+signature promises, a field the record it is given does not declare, a
+missing field with no default, arithmetic on a colour, a function given too
+few arguments, an attribute of the wrong type, a type name nothing defines.
+What it cannot: a definition in terms of itself and a division by zero, both
+of which wait for evaluation.
+
+An empty list has no type on its own, so `[]` is only legal where something
+says what it holds — a parameter's type, or an element's children. There is
+no way to annotate an expression.
+
+Present: records, field access, lists, arithmetic, application, `let .. in`,
+defaults, a type checker. Absent: state, effects, pattern matching,
+conditionals, imports, lambdas, tuples, partial application, type variables,
+optional fields, `Option`, named types, and any way to pipe.
 
 `tree-sitter-wig/install.sh` builds the parser and points neovim at it without
 writing anything into the neovim config.

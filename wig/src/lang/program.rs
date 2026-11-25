@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
+use crate::lang::attributes::ELEMENTS;
 use crate::lang::build::element;
+use crate::lang::checker::Checker;
 use crate::lang::definition::Definition;
 use crate::lang::error::Error;
 use crate::lang::expr::Expr;
@@ -13,8 +15,6 @@ use crate::lang::r#type::Type;
 use crate::lang::span::Span;
 use crate::lang::value::Value;
 use crate::node::Node;
-
-const ELEMENTS: [&str; 2] = ["box", "text"];
 
 pub struct Program {
     definitions: HashMap<String, Definition>,
@@ -34,6 +34,8 @@ impl Program {
 
             definitions.insert(definition.name.clone(), definition);
         }
+
+        Checker::new(&definitions).check()?;
 
         Ok(Self { definitions })
     }
@@ -405,6 +407,13 @@ mod tests {
         }
     }
 
+    fn refuse(source: &str) -> Error {
+        match Program::parse(source) {
+            Ok(_) => panic!("the source was accepted"),
+            Err(err) => err,
+        }
+    }
+
     #[test]
     fn builds_a_tree_from_a_signature_a_component_and_children() {
         let program = parse(
@@ -589,21 +598,15 @@ mod tests {
 
     #[test]
     fn arithmetic_on_something_that_is_not_a_number_is_refused() {
-        let program =
-            parse(r#"let main :: Node let main = box { id = "root", width = #c84b31 + 1 }"#);
+        let found =
+            refuse(r#"let main :: Node let main = box { id = "root", width = #c84b31 + 1 }"#);
 
-        assert!(matches!(
-            program.node("main"),
-            Err(Error::WrongType {
-                wanted: "a number",
-                ..
-            })
-        ));
+        assert!(matches!(found, Error::Mismatch { .. }));
     }
 
     #[test]
     fn a_field_a_record_does_not_have_is_refused() {
-        let program = parse(
+        let found = refuse(
             r#"
             let theme :: { paper :: Color }
             let theme = { paper = #ececf0 }
@@ -613,34 +616,22 @@ mod tests {
             "#,
         );
 
-        assert!(matches!(
-            program.node("main"),
-            Err(Error::MissingArgument { .. })
-        ));
+        assert!(matches!(found, Error::MissingArgument { .. }));
     }
 
     #[test]
     fn a_field_of_something_that_is_not_a_record_is_refused() {
-        let program = parse(r#"let main :: Node let main = box { id = "root", width = 10.x }"#);
+        let found = refuse(r#"let main :: Node let main = box { id = "root", width = 10.x }"#);
 
-        assert!(matches!(
-            program.node("main"),
-            Err(Error::WrongType {
-                wanted: "a record",
-                ..
-            })
-        ));
+        assert!(matches!(found, Error::Mismatch { .. }));
     }
 
     #[test]
     fn a_position_with_a_field_it_does_not_have_is_refused() {
-        let program =
-            parse(r#"let main :: Node let main = box { id = "root", at = { x = 1, z = 2 } }"#);
+        let found =
+            refuse(r#"let main :: Node let main = box { id = "root", at = { x = 1, z = 2 } }"#);
 
-        assert!(matches!(
-            program.node("main"),
-            Err(Error::UnknownField { .. })
-        ));
+        assert!(matches!(found, Error::Mismatch { .. }));
     }
 
     #[test]
@@ -710,7 +701,7 @@ mod tests {
 
     #[test]
     fn a_field_with_no_default_is_still_required() {
-        let program = parse(
+        let found = refuse(
             r#"
             let tile :: { id :: Str, radius :: Num = 16, fill :: Color } -> Node
             let tile { id, radius, fill } = box { id, radius, background = fill }
@@ -720,15 +711,12 @@ mod tests {
             "#,
         );
 
-        assert!(matches!(
-            program.node("main"),
-            Err(Error::MissingArgument { .. })
-        ));
+        assert!(matches!(found, Error::MissingArgument { .. }));
     }
 
     #[test]
     fn a_record_missing_a_destructured_field_is_refused() {
-        let program = parse(
+        let found = refuse(
             r#"
             let dot :: { id :: Str } -> Node
             let dot { id, fill } = box { id }
@@ -738,27 +726,21 @@ mod tests {
             "#,
         );
 
-        assert!(matches!(
-            program.node("main"),
-            Err(Error::MissingArgument { .. })
-        ));
+        assert!(matches!(found, Error::MissingArgument { .. }));
     }
 
     #[test]
     fn a_node_without_an_id_is_refused() {
-        let program = parse("let main :: Node let main = box { width = 10 }");
+        let found = refuse("let main :: Node let main = box { width = 10 }");
 
-        assert!(matches!(
-            program.node("main"),
-            Err(Error::MissingField { field: "id", .. })
-        ));
+        assert!(matches!(found, Error::MissingField { field: "id", .. }));
     }
 
     #[test]
     fn children_given_to_text_are_refused() {
-        let program = parse(r#"let main :: Node let main = text { id = "t", content = "hi" } []"#);
+        let found = refuse(r#"let main :: Node let main = text { id = "t", content = "hi" } []"#);
 
-        assert!(matches!(program.node("main"), Err(Error::Arity { .. })));
+        assert!(matches!(found, Error::Arity { .. }));
     }
 
     #[test]
@@ -797,6 +779,86 @@ mod tests {
             program.signature("main").map(Type::to_string).as_deref(),
             Some("Node")
         );
+    }
+
+    #[test]
+    fn a_body_of_the_wrong_type_is_refused() {
+        assert!(matches!(
+            refuse("let main :: Node let main = 4"),
+            Error::Mismatch { .. }
+        ));
+    }
+
+    #[test]
+    fn a_type_nothing_defines_is_refused() {
+        assert!(matches!(
+            refuse("let main :: Thing let main = 4"),
+            Error::UnknownType { .. }
+        ));
+    }
+
+    #[test]
+    fn a_function_given_too_few_arguments_is_refused() {
+        assert!(matches!(
+            refuse(
+                r#"
+                let add :: Num -> Num -> Num
+                let add a b = a + b
+
+                let main :: Node
+                let main = box { id = "root", width = add 1 }
+                "#
+            ),
+            Error::Arity { .. }
+        ));
+    }
+
+    #[test]
+    fn applying_something_that_is_not_a_function_is_refused() {
+        assert!(matches!(
+            refuse(r#"let main :: Node let main = box { id = "root", width = 1 2 }"#),
+            Error::Mismatch { .. }
+        ));
+    }
+
+    #[test]
+    fn more_parameters_than_the_signature_allows_is_refused() {
+        assert!(matches!(
+            refuse("let one :: Num let one n = n"),
+            Error::Arity { .. }
+        ));
+    }
+
+    #[test]
+    fn an_empty_list_with_nothing_to_tell_its_type_is_refused() {
+        assert!(matches!(
+            refuse(r#"let main :: Node let main = box { id = "root", width = [] }"#),
+            Error::EmptyList { .. }
+        ));
+    }
+
+    #[test]
+    fn an_attribute_of_the_wrong_type_is_refused() {
+        assert!(matches!(
+            refuse("let main :: Node let main = box { id = 4 }"),
+            Error::Mismatch { .. }
+        ));
+    }
+
+    #[test]
+    fn a_default_that_does_not_match_its_field_is_refused() {
+        assert!(matches!(
+            refuse(
+                r#"
+                let tile :: { id :: Str, radius :: Num = "big" } -> Node
+                let tile { id, radius } = box { id, radius }
+
+                let main :: Node
+                let main = tile { id = "tile" }
+                "#
+            ),
+            Error::Mismatch { .. }
+        ));
     }
 
     #[test]

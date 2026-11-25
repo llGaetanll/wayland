@@ -79,6 +79,22 @@ pub enum Error {
     DivideByZero {
         span: Span,
     },
+    Mismatch {
+        span: Span,
+        wanted: String,
+        found: String,
+    },
+    UnknownType {
+        span: Span,
+        name: String,
+    },
+    ExtraField {
+        span: Span,
+        field: String,
+    },
+    EmptyList {
+        span: Span,
+    },
     Cycle {
         name: String,
     },
@@ -144,6 +160,21 @@ impl Display for Error {
             }
             Self::MissingArgument { span, field } => {
                 write!(f, "{span}: the record given here has no {field}")
+            }
+            Self::Mismatch {
+                span,
+                wanted,
+                found,
+            } => write!(f, "{span}: wanted {wanted}, found {found}"),
+            Self::UnknownType { span, name } => write!(f, "{span}: no type is called {name}"),
+            Self::ExtraField { span, field } => {
+                write!(f, "{span}: nothing here declares a field {field}")
+            }
+            Self::EmptyList { span } => {
+                write!(
+                    f,
+                    "{span}: what this empty list holds cannot be told from here"
+                )
             }
             Self::DivideByZero { span } => write!(f, "{span}: this divides by zero"),
             Self::Cycle { name } => write!(f, "{name} is defined in terms of itself"),

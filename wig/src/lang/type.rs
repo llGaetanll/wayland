@@ -34,6 +34,25 @@ impl std::fmt::Display for Type {
 }
 
 impl Type {
+    pub fn same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Name(left), Self::Name(right)) => left == right,
+            (Self::List(left), Self::List(right)) => left.same(right),
+            (Self::Function(left, from), Self::Function(right, to)) => {
+                left.same(right) && from.same(to)
+            }
+            (Self::Record(left), Self::Record(right)) => {
+                left.len() == right.len()
+                    && left.iter().all(|field| {
+                        right
+                            .iter()
+                            .any(|other| other.name == field.name && other.of.same(&field.of))
+                    })
+            }
+            _ => false,
+        }
+    }
+
     pub fn arguments(&self) -> Vec<&Self> {
         let mut out = Vec::new();
         let mut rest = self;

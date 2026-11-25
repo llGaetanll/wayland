@@ -88,7 +88,7 @@ fn render(path: &Path, entry: &str, svg: Option<&Path>) {
     let program = match wig::Program::parse(&source) {
         Ok(program) => program,
         Err(err) => {
-            error!(%err, "the source does not parse");
+            error!(%err, "the source is not valid wig");
             return;
         }
     };
