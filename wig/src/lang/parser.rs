@@ -123,7 +123,13 @@ impl Parser {
             self.expect(&Token::DoubleColon)?;
             let of = self.type_expression()?;
 
-            fields.push(TypeField { name, of });
+            let default = if self.eat(&Token::Equals) {
+                Some(self.expression()?)
+            } else {
+                None
+            };
+
+            fields.push(TypeField { name, of, default });
 
             if !self.eat(&Token::Comma) {
                 self.expect(&Token::CloseBrace)?;

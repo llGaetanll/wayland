@@ -86,16 +86,34 @@ one, which is what keeps records out of row polymorphism and the language out
 of type classes. A signature must sit directly above its equation.
 
 A record type is exact. It lists the fields a value of it has, all of them,
-and there is no way to mark one optional. That makes `box { id }` and
-`box { id, background }` two different record types, so `box` and `text` are
-the one place a checker will need a rule of its own: their attributes are
-checked field by field against what the element accepts, which is what the
-evaluator already does, one step earlier.
+and no field may be absent. A field may have a default, written in the type
+where the field is declared:
+
+```wig
+let panel :: { id :: Str, width :: Num, radius :: Num = 16 } -> [Node] -> Node
+```
+
+A call that leaves `radius` out gets 16, and one that gives it wins. The
+default is an ordinary expression, so it can name anything the file defines,
+and it lives in the type rather than in the parameter pattern because the type
+is what a call site is judged against: a pattern saying a field may be missing
+while the type says it must be there would be two answers to one question.
+
+Defaults are the reason wig needs no optional fields. The three things that
+get confused with each other are a field that may be absent, a value that may
+be empty, and a field that has a default when it is left out. Elements want
+the third. A `Str` that might be nothing wants the second, which an `Option`
+would do if anything needed one yet. The first, nothing needs.
+
+`box` and `text` are still the one place a checker will need a rule of its
+own, because their attribute records vary from call to call and their defaults
+live in Rust. Writing their signatures in wig, with defaults, is what would
+retire that rule and make an element an ordinary function again.
 
 Present: records, field access, lists, arithmetic, application, `let .. in`.
 Absent: state, effects, pattern matching, conditionals, imports, lambdas,
-tuples, partial application, optional fields, named types, and any way to
-pipe. Types are parsed and kept; nothing is checked yet.
+tuples, partial application, optional fields, `Option`, named types, and any
+way to pipe. Types are parsed and kept; nothing is checked yet.
 
 `tree-sitter-wig/install.sh` builds the parser and points neovim at it without
 writing anything into the neovim config.

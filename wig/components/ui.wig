@@ -6,9 +6,11 @@
 let theme :: { paper :: Color, accent :: Color, muted :: Color }
 let theme = { paper = #ececf0, accent = #c84b31, muted = #c9c9d2 }
 
-let panel :: { id :: Str, width :: Num, height :: Num } -> [Node] -> Node
-let panel { id, width, height } cs =
-    box { id, width, height, radius = 16, background = theme.paper } cs
+let panel ::
+    { id :: Str, width :: Num, height :: Num, radius :: Num = 16 }
+        -> [Node] -> Node
+let panel { id, width, height, radius } cs =
+    box { id, width, height, radius, background = theme.paper } cs
 
 let swatch ::
     { id :: Str, fill :: Color, at :: { x :: Num, y :: Num } } -> Node

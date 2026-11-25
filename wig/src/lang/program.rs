@@ -261,8 +261,14 @@ impl Program {
         }
 
         let mut inner = Vec::new();
+        let declared = definition.signature.arguments();
 
-        for (parameter, value) in definition.parameters.iter().zip(values) {
+        for (at, (parameter, value)) in definition.parameters.iter().zip(values).enumerate() {
+            let value = match declared.get(at) {
+                Some(of) => self.complete(value, of, running)?,
+                None => value,
+            };
+
             bind(parameter, value, span, &mut inner)?;
         }
 
@@ -271,6 +277,37 @@ impl Program {
         running.pop();
 
         value
+    }
+
+    fn complete(
+        &self,
+        value: Value,
+        declared: &Type,
+        running: &mut Vec<String>,
+    ) -> Result<Value, Error> {
+        let Type::Record(fields) = declared else {
+            return Ok(value);
+        };
+
+        let mut given = match value {
+            Value::Record(given) => given,
+            found => return Ok(found),
+        };
+
+        for field in fields {
+            let Some(default) = &field.default else {
+                continue;
+            };
+
+            if given.iter().any(|(name, _)| *name == field.name) {
+                continue;
+            }
+
+            let value = self.eval(default, &mut Vec::new(), running)?;
+            given.push((field.name.clone(), value));
+        }
+
+        Ok(Value::Record(given))
     }
 
     fn build(
@@ -603,6 +640,89 @@ mod tests {
         assert!(matches!(
             program.node("main"),
             Err(Error::UnknownField { .. })
+        ));
+    }
+
+    #[test]
+    fn a_field_left_out_takes_the_default_its_type_declares() {
+        let program = parse(
+            r#"
+            let paper :: Color
+            let paper = #ececf0
+
+            let tile :: { id :: Str, radius :: Num = 16, fill :: Color = paper } -> Node
+            let tile { id, radius, fill } = box { id, radius, background = fill }
+
+            let main :: Node
+            let main = tile { id = "tile" }
+            "#,
+        );
+
+        let tree = program.node("main").expect("the tree builds");
+
+        assert_eq!(tree.style.border_radius, 16.0);
+        assert_eq!(tree.style.background.map(|colour| colour.r), Some(236));
+    }
+
+    #[test]
+    fn a_field_that_is_given_beats_the_default() {
+        let program = parse(
+            r#"
+            let tile :: { id :: Str, radius :: Num = 16 } -> Node
+            let tile { id, radius } = box { id, radius }
+
+            let main :: Node
+            let main = tile { id = "tile", radius = 4 }
+            "#,
+        );
+
+        assert_eq!(
+            program
+                .node("main")
+                .expect("the tree builds")
+                .style
+                .border_radius,
+            4.0
+        );
+    }
+
+    #[test]
+    fn a_default_reaches_a_whole_record_parameter() {
+        let program = parse(
+            r#"
+            let tile :: { id :: Str, radius :: Num = 16 } -> Node
+            let tile attrs = box { id = attrs.id, radius = attrs.radius }
+
+            let main :: Node
+            let main = tile { id = "tile" }
+            "#,
+        );
+
+        assert_eq!(
+            program
+                .node("main")
+                .expect("the tree builds")
+                .style
+                .border_radius,
+            16.0
+        );
+    }
+
+    #[test]
+    fn a_field_with_no_default_is_still_required() {
+        let program = parse(
+            r#"
+            let tile :: { id :: Str, radius :: Num = 16, fill :: Color } -> Node
+            let tile { id, radius, fill } = box { id, radius, background = fill }
+
+            let main :: Node
+            let main = tile { id = "tile" }
+            "#,
+        );
+
+        assert!(matches!(
+            program.node("main"),
+            Err(Error::MissingArgument { .. })
         ));
     }
 

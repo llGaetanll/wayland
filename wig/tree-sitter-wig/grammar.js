@@ -48,7 +48,12 @@ module.exports = grammar({
     parenthesized_type: ($) => seq("(", $._type, ")"),
 
     type_field: ($) =>
-      seq(field("name", $.identifier), "::", field("type", $._type)),
+      seq(
+        field("name", $.identifier),
+        "::",
+        field("type", $._type),
+        optional(seq("=", field("default", $._expression))),
+      ),
 
     _expression: ($) =>
       choice($._operand, $.binary_expression, $.let_expression),
