@@ -16,7 +16,9 @@ pub struct Parser {
 }
 
 impl Parser {
-    pub fn new(tokens: Vec<Spanned>) -> Self {
+    pub fn new(mut tokens: Vec<Spanned>) -> Self {
+        tokens.retain(|spanned| !spanned.token.is_comment());
+
         Self { tokens, at: 0 }
     }
 

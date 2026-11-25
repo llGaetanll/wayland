@@ -16,13 +16,13 @@ On `src/lang/`, ours, not on tree-sitter. The grammar is there to make an
 editor highlight wig; the toolchain should not depend on it to do a job this
 central, and a second parser is a second answer to what a program means.
 
-That makes the lexer throwing comments away a mistake rather than a
-constraint. It is the only reason the formatter looked like someone else's
-job, and the fix belongs in the lexer: a comment is a token like any other,
-kept in the stream with its span, and the parser skips the ones it does not
-want. Everything that reads wig then reads the same wig.
+That made the lexer throwing comments away a mistake rather than a
+constraint, and it is fixed: a comment is a token like any other, kept in the
+stream with its text and its range, and the parser drops them as it starts.
+Everything that reads wig now reads the same wig, and a comment spells itself
+again — `--[[ two ]]--` comes back out as it went in.
 
-Two things have to grow for that to be enough:
+One thing remains:
 
 - **Comments attach to something.** A comment above a definition belongs to
   that definition; one at the end of a line belongs to that line. Keeping
@@ -30,10 +30,9 @@ Two things have to grow for that to be enough:
   the formatter's problem, and the simple rule — a comment on its own line
   leads the next declaration, a comment after code trails that line — covers
   every comment in the repo today.
-- **A span is a range.** `Span` is one line and one column, the place an error
-  points at. A formatter needs to know where a construct ends as well as
-  where it starts, so spans want an end, which errors can use too: a message
-  can underline a whole record rather than its opening brace.
+
+A span is a range now, start and end, which is the other thing a formatter
+needed: it can ask where a construct ends and not only where it begins.
 
 ## What it decides
 

@@ -4,6 +4,8 @@ use crate::color::Color;
 pub enum Token {
     Let,
     In,
+    Comment(String),
+    BlockComment(String),
     Identifier(String),
     TypeIdentifier(String),
     Number(f64),
@@ -31,6 +33,8 @@ impl std::fmt::Display for Token {
         match self {
             Self::Let => write!(f, "let"),
             Self::In => write!(f, "in"),
+            Self::Comment(text) => write!(f, "--{text}"),
+            Self::BlockComment(text) => write!(f, "--[[{text}]]--"),
             Self::Identifier(name) => write!(f, "{name}"),
             Self::TypeIdentifier(name) => write!(f, "{name}"),
             Self::Number(value) => write!(f, "{value}"),
@@ -52,5 +56,11 @@ impl std::fmt::Display for Token {
             Self::OpenBrace => write!(f, "{{"),
             Self::CloseBrace => write!(f, "}}"),
         }
+    }
+}
+
+impl Token {
+    pub fn is_comment(&self) -> bool {
+        matches!(self, Self::Comment(_) | Self::BlockComment(_))
     }
 }

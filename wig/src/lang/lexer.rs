@@ -39,18 +39,16 @@ impl Lexer {
                 continue;
             }
 
-            if self.ahead(&OPEN_COMMENT) {
-                self.block_comment()?;
-                continue;
-            }
-
-            if self.ahead(&['-', '-']) {
-                self.rest_of_line();
-                continue;
-            }
-
             let start = self.place();
-            let token = self.token(start)?;
+
+            let token = if self.ahead(&OPEN_COMMENT) {
+                self.block_comment(start)?
+            } else if self.ahead(&['-', '-']) {
+                self.line_comment()
+            } else {
+                self.token(start)?
+            };
+
             let span = Span::new(start, self.place());
 
             out.push(Spanned { token, span });
@@ -211,16 +209,18 @@ impl Lexer {
         }
     }
 
-    fn block_comment(&mut self) -> Result<(), Error> {
-        let start = self.place();
+    fn block_comment(&mut self, start: Place) -> Result<Token, Error> {
         self.at += OPEN_COMMENT.len();
+        let mut text = String::new();
 
         while let Some(found) = self.look(0) {
             if self.ahead(&CLOSE_COMMENT) {
                 self.at += CLOSE_COMMENT.len();
 
-                return Ok(());
+                return Ok(Token::BlockComment(text));
             }
+
+            text.push(found);
 
             if found == '\n' {
                 self.newline();
@@ -235,14 +235,20 @@ impl Lexer {
         })
     }
 
-    fn rest_of_line(&mut self) {
+    fn line_comment(&mut self) -> Token {
+        self.at += 2;
+        let mut text = String::new();
+
         while let Some(found) = self.look(0) {
             if found == '\n' {
-                return;
+                break;
             }
 
+            text.push(found);
             self.at += 1;
         }
+
+        Token::Comment(text)
     }
 
     fn newline(&mut self) {
@@ -270,5 +276,44 @@ impl Lexer {
 
     fn place(&self) -> Place {
         Place::new(self.line, self.at - self.start_of_line + 1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::lang::lexer::Lexer;
+    use crate::lang::spanned::Spanned;
+    use crate::lang::token::Token;
+
+    fn comments(source: &str) -> Vec<Spanned> {
+        Lexer::new(source)
+            .tokens()
+            .expect("the source lexes")
+            .into_iter()
+            .filter(|spanned| spanned.token.is_comment())
+            .collect()
+    }
+
+    #[test]
+    fn a_comment_is_a_token_that_keeps_its_text_and_its_range() {
+        let found = comments("let main = 1 -- trailing\n--[[ two\nlines ]]--\n");
+
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].token, Token::Comment(" trailing".into()));
+        assert_eq!(
+            (found[0].span.start.line, found[0].span.start.column),
+            (1, 14)
+        );
+        assert_eq!(found[1].token, Token::BlockComment(" two\nlines ".into()));
+        assert_eq!(found[1].span.start.line, 2);
+        assert_eq!(found[1].span.end.line, 3);
+    }
+
+    #[test]
+    fn a_comment_spells_itself_again() {
+        let found = comments("-- one\n--[[ two ]]--\n");
+
+        assert_eq!(found[0].token.to_string(), "-- one");
+        assert_eq!(found[1].token.to_string(), "--[[ two ]]--");
     }
 }
