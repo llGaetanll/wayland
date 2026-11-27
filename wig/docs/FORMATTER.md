@@ -1,47 +1,64 @@
-# Notes towards a formatter
+# The formatter
 
 Nothing in the grammar depends on whitespace, so every arrangement of a wig
 program means the same thing and exactly one of them should be written down.
-Until something does that, the convention is a chore: `components/demo.wig`
-had its fields aligned into columns by hand, and dropping tuples moved every
-one of them, which is work no one chose.
+`wig fmt <path>` says which files would change; `wig fmt <path> --write`
+changes them. Every `.wig` file in this repo is formatted, and a test says so.
 
-These are notes, not a specification. They record the decisions a formatter
-has to make and which way to jump, so the language does not grow a dozen more
-of them first.
-
-## Where it should be built
+## Where it is built
 
 On `src/lang/`, ours, not on tree-sitter. The grammar is there to make an
 editor highlight wig; the toolchain should not depend on it to do a job this
 central, and a second parser is a second answer to what a program means.
 
-That made the lexer throwing comments away a mistake rather than a
-constraint, and it is fixed: a comment is a token like any other, kept in the
-stream with its text and its range, and the parser drops them as it starts.
-Everything that reads wig now reads the same wig, and a comment spells itself
-again — `--[[ two ]]--` comes back out as it went in.
+So the formatter is the same lexer and the same parser the compiler uses. It
+lays out the tree they produce, which means it cannot drift from the language:
+a construct the parser does not accept never reaches it, and a construct it
+cannot print does not compile either.
 
-One thing remains:
+Two things are not in that tree, and the formatter puts them back.
 
-- **Comments attach to something.** A comment above a definition belongs to
-  that definition; one at the end of a line belongs to that line. Keeping
-  them in the token stream is what makes either possible; deciding which is
-  the formatter's problem, and the simple rule — a comment on its own line
-  leads the next declaration, a comment after code trails that line — covers
-  every comment in the repo today.
+**Comments**, which the lexer keeps as tokens and the parser drops. The
+formatter takes them from the token stream and places them by their ranges: a
+comment on its own line leads the next declaration, a comment after code
+trails that line, and a blank line between a comment and what follows it is
+kept.
 
-A span is a range now, start and end, which is the other thing a formatter
-needed: it can ask where a construct ends and not only where it begins.
+**Parentheses**, which the parser discards — `(2 + 3) * 4` and `2 + 3 * 4` are
+different trees, not different spellings, and only one of them needs the
+parentheses. So the printer puts them back from precedence: an operand looser
+than its operator, an argument that is not an atom, the right side of a
+left-associative operator at its own level. The parentheses that changed
+nothing do not come back, which is the formatter choosing the one spelling,
+as it does for a punned field: `{ id = id }` is written `{ id }`, because
+that is what punning is for.
 
 ## What it decides
 
-**Width is eighty columns**, as the rest of the repo is.
+Settings live in `wig.toml`, found by walking up from the file being
+formatted. The defaults are the repo's own:
 
-**A construct fits on one line or it breaks completely.** A record that does
-not fit puts one field per line, indented one level from the line that opened
-it — not two fields on some lines and three on others, which is what the
-current files do by hand and what a formatter cannot do predictably.
+```toml
+indent = 4
+tabs = false
+width = 79
+```
+
+**A signature is one line**, however long it gets. Three of the library's
+signatures are wider than the width because of it. A type broken across lines
+reads worse than a long one, and the real answer to a long signature is a type
+alias, which the language does not have yet.
+
+**A record is one line, or one field per line.** Nothing in between. The
+fields indent one level from the line that opened the record, and the closing
+brace sits under that line's start.
+
+**An argument that has to break breaks where it stands.** `panel { .. } [ .. ]`
+keeps the function and the opening of each argument on the line they are on,
+so a call that grows a long record does not move its own name. What decides
+is the column the argument starts at, not the depth it is nested at — the
+same call formats differently inside a list than at the top of a body, which
+is the point.
 
 **Nothing is aligned.** `=` signs are not lined up across neighbouring
 fields. Alignment looks tidy in a finished file and is unstable in a living
@@ -69,26 +86,21 @@ not touch for no gain.
 
 ## What it must not break
 
-The formatter has no opinions about meaning. Two properties are worth
-asserting in tests:
+The formatter has no opinions about meaning. Three properties are tested:
 
 - Formatting is idempotent: formatting a formatted file changes nothing.
-- Formatting does not change what a program renders. The repo already checks
-  trees against SVG byte for byte, and that check is the right one here:
-  format `components/`, render it, compare.
+- Formatting does not change the tree a program builds. The demo and the card
+  render byte for byte as they did before their files were reformatted.
+- Every `.wig` file in the repo is already formatted, which keeps the files
+  and the formatter honest — the same trick as the `include_str!` tests that
+  keep the sources and the parser honest.
 
-Formatting every `.wig` file in the repo should be a no-op once it exists, and
-a test that asserts so is what keeps the files and the formatter honest — the
-same trick as the `include_str!` tests that keep the sources and the parser
-honest.
+## What it does not do yet
 
-A third property is free once comments are tokens: formatting loses nothing.
-Strip the formatting from a file and from its formatted self, and the two
-token streams, comments included, are identical.
+A long arithmetic expression stays on one line: there is no rule for breaking
+around an operator, because nothing in the repo has needed one. A `let .. in`
+chain puts each binding on its own line and the body under them, which is
+what the demo wanted and all it has been asked for.
 
-## What it waits for
-
-Nothing here needs imports, types or layout. It does need the language to
-stop changing shape every week, which is the argument for writing it soon
-rather than late: every construct added before the formatter exists is a
-construct whose formatting is decided by hand in six files.
+Every construct the language grows from here needs a line in this file and a
+branch in the printer, which is the whole reason it exists this early.

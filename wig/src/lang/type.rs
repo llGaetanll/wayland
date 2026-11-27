@@ -21,7 +21,10 @@ impl std::fmt::Display for Type {
                 write!(f, "{{ ")?;
 
                 for (at, field) in fields.iter().enumerate() {
-                    let default = if field.default.is_some() { " = .." } else { "" };
+                    let default = match &field.default {
+                        Some(default) => format!(" = {default}"),
+                        None => String::new(),
+                    };
                     let comma = if at + 1 == fields.len() { "" } else { "," };
 
                     write!(f, "{} :: {}{default}{comma} ", field.name, field.of)?;

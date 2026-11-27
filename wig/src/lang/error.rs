@@ -101,6 +101,10 @@ pub enum Error {
     NoEntry {
         name: String,
     },
+    BadSettings {
+        path: String,
+        reason: String,
+    },
     NoSource {
         path: String,
     },
@@ -179,6 +183,7 @@ impl Display for Error {
             Self::DivideByZero { span } => write!(f, "{span}: this divides by zero"),
             Self::Cycle { name } => write!(f, "{name} is defined in terms of itself"),
             Self::NoEntry { name } => write!(f, "nothing is called {name}"),
+            Self::BadSettings { path, reason } => write!(f, "{path}: {reason}"),
             Self::NoSource { path } => write!(f, "no wig source at {path}"),
         }
     }

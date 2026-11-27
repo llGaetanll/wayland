@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use clap::Parser;
 use tracing::error;
 use tracing::info;
+use tracing::warn;
 use wig::Backend;
 use wig::GtkBackend;
 use wig::SvgBackend;
@@ -26,6 +27,7 @@ fn main() {
         Some(Command::Svg { path }) => SvgBackend::new(path).render(&opening().sample(0.0)),
         Some(Command::Compare { dir }) => compare(&dir),
         Some(Command::Animate { dir }) => animate(&dir),
+        Some(Command::Fmt { path, write }) => format(&path, write),
         Some(Command::Render { path, entry, svg }) => render(&path, &entry, svg.as_deref()),
         None => show(),
     }
@@ -111,6 +113,77 @@ fn render(path: &Path, entry: &str, svg: Option<&Path>) {
             Err(err) => error!(%err, "gtk backend failed to start"),
         },
     }
+}
+
+fn format(path: &Path, write: bool) {
+    let directory = match path.is_dir() {
+        true => path.to_owned(),
+        false => path.parent().unwrap_or(Path::new(".")).to_owned(),
+    };
+
+    let settings = match wig::Settings::read(&directory) {
+        Ok(settings) => settings,
+        Err(err) => {
+            error!(%err, "the settings do not read");
+            return;
+        }
+    };
+
+    let formatter = wig::Formatter::new(settings);
+    let mut changed = 0;
+
+    for path in sources(path) {
+        let Ok(source) = std::fs::read_to_string(&path) else {
+            error!(path = %path.display(), "no wig source read");
+            continue;
+        };
+
+        let formatted = match formatter.format(&source) {
+            Ok(formatted) => formatted,
+            Err(err) => {
+                error!(%err, path = %path.display(), "the source is not valid wig");
+                continue;
+            }
+        };
+
+        if formatted == source {
+            continue;
+        }
+
+        changed += 1;
+
+        if !write {
+            warn!(path = %path.display(), "would be formatted");
+            continue;
+        }
+
+        match std::fs::write(&path, formatted) {
+            Ok(()) => info!(path = %path.display(), "formatted"),
+            Err(err) => error!(%err, path = %path.display(), "not written"),
+        }
+    }
+
+    if changed == 0 {
+        info!("every file is formatted");
+    }
+}
+
+fn sources(path: &Path) -> Vec<PathBuf> {
+    if path.is_file() {
+        return vec![path.to_owned()];
+    }
+
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return Vec::new();
+    };
+
+    let mut paths: Vec<PathBuf> = entries
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.extension() == Some(OsStr::new("wig")))
+        .collect();
+    paths.sort();
+
+    paths
 }
 
 fn source(path: &Path) -> std::io::Result<String> {

@@ -10,15 +10,30 @@ let main =
     let step = 18 in
     let row = 156 in
     panel { id = "card", width, height = 200 } [
-        swatch { id = "swatch", fill = theme.accent,
-                 at = { x = margin, y = margin } },
-        label { id = "title", content = "wig",
-                at = { x = margin, y = 104 } },
-        divider { id = "rule", width = width - margin * 2,
-                  at = { x = margin, y = 134 } },
-        dot { id = "first", fill = theme.accent,
-              at = { x = margin, y = row } },
-        dot { id = "second", fill = theme.muted,
-              at = { x = margin + step, y = row } },
-        dot { id = "third", fill = theme.muted,
-              at = { x = margin + step * 2, y = row } } ]
+        swatch {
+            id = "swatch",
+            fill = theme.accent,
+            at = { x = margin, y = margin }
+        },
+        label { id = "title", content = "wig", at = { x = margin, y = 104 } },
+        divider {
+            id = "rule",
+            width = width - margin * 2,
+            at = { x = margin, y = 134 }
+        },
+        dot {
+            id = "first",
+            fill = theme.accent,
+            at = { x = margin, y = row }
+        },
+        dot {
+            id = "second",
+            fill = theme.muted,
+            at = { x = margin + step, y = row }
+        },
+        dot {
+            id = "third",
+            fill = theme.muted,
+            at = { x = margin + step * 2, y = row }
+        }
+    ]

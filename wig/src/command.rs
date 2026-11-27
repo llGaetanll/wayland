@@ -16,6 +16,11 @@ pub enum Command {
         #[arg(default_value = "animate")]
         dir: PathBuf,
     },
+    Fmt {
+        path: PathBuf,
+        #[arg(long)]
+        write: bool,
+    },
     Render {
         path: PathBuf,
         #[arg(long, default_value = "main")]

@@ -6,28 +6,21 @@
 let theme :: { paper :: Color, accent :: Color, muted :: Color }
 let theme = { paper = #ececf0, accent = #c84b31, muted = #c9c9d2 }
 
-let panel ::
-    { id :: Str, width :: Num, height :: Num, radius :: Num = 16 }
-        -> [Node] -> Node
+let panel :: { id :: Str, width :: Num, height :: Num, radius :: Num = 16 } -> [Node] -> Node
 let panel { id, width, height, radius } cs =
     box { id, width, height, radius, background = theme.paper } cs
 
-let swatch ::
-    { id :: Str, fill :: Color, at :: { x :: Num, y :: Num } } -> Node
+let swatch :: { id :: Str, fill :: Color, at :: { x :: Num, y :: Num } } -> Node
 let swatch { id, fill, at } =
     box { id, at, width = 96, height = 64, radius = 12, background = fill } []
 
-let dot ::
-    { id :: Str, fill :: Color, at :: { x :: Num, y :: Num } } -> Node
+let dot :: { id :: Str, fill :: Color, at :: { x :: Num, y :: Num } } -> Node
 let dot { id, fill, at } =
     box { id, at, width = 10, height = 10, radius = 5, background = fill } []
 
-let divider ::
-    { id :: Str, width :: Num, at :: { x :: Num, y :: Num } } -> Node
+let divider :: { id :: Str, width :: Num, at :: { x :: Num, y :: Num } } -> Node
 let divider { id, width, at } =
     box { id, width, at, height = 1, background = theme.muted } []
 
-let label ::
-    { id :: Str, content :: Str, at :: { x :: Num, y :: Num } } -> Node
-let label { id, content, at } =
-    text { id, content, at }
+let label :: { id :: Str, content :: Str, at :: { x :: Num, y :: Num } } -> Node
+let label { id, content, at } = text { id, content, at }
