@@ -33,12 +33,12 @@ pub fn element(
     for (field, value) in fields {
         match (name, field.as_str()) {
             (_, "id") => id = Some(text(value, span)?),
-            (_, "width") => style.width = Some(number(value, span)?),
-            (_, "height") => style.height = Some(number(value, span)?),
-            (_, "radius") => style.border_radius = number(value, span)?,
-            (_, "background") => style.background = Some(colour(value, span)?),
             (_, "opacity") => style.opacity = number(value, span)?,
             (_, "at") => style.position = position(value, span)?,
+            ("box", "width") => style.width = Some(number(value, span)?),
+            ("box", "height") => style.height = Some(number(value, span)?),
+            ("box", "radius") => style.border_radius = number(value, span)?,
+            ("box", "background") => style.background = Some(colour(value, span)?),
             ("text", "content") => content = Some(text(value, span)?),
             _ => {
                 return Err(Error::UnknownField {
@@ -196,7 +196,7 @@ mod tests {
             for attribute in &declared {
                 let fields: Vec<(String, Value)> = declared
                     .iter()
-                    .filter(|other| other.required || other.name == attribute.name)
+                    .filter(|other| other.default.is_none() || other.name == attribute.name)
                     .map(|other| (other.name.to_owned(), sample(&other.of)))
                     .collect();
 

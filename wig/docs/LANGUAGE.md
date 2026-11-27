@@ -130,6 +130,17 @@ An empty list has no type on its own, so `[]` is only legal where something
 says what it holds — a parameter's type, or an element's children. There is
 no way to annotate an expression.
 
+Everything inside a definition is an expression. There are no statements, no
+blocks and no sequencing: a body is one expression, `let .. in` is an
+expression, and a record, a list and an application are expressions wherever
+they appear. The only thing that is not an expression is a declaration, and
+the top level is a list of them — which is Haskell's answer too. Closing that
+last gap would mean a file being an expression itself: a record of
+definitions, with `let` as the way a field is written. That is the same
+change as imports, since a module worth importing is then a record worth
+reaching into, and it is the reason to decide the two together rather than
+one before the other.
+
 Present: records, field access, lists, arithmetic, application, `let .. in`,
 defaults, a type checker. Absent: state, effects, pattern matching,
 conditionals, imports, lambdas, tuples, partial application, type variables,

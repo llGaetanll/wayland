@@ -1,9 +1,7 @@
 use std::collections::HashMap;
 
-use crate::lang::attributes::attributes;
 use crate::lang::attributes::named;
-use crate::lang::attributes::takes_children;
-use crate::lang::attributes::ELEMENTS;
+use crate::lang::attributes::signature;
 use crate::lang::definition::Definition;
 use crate::lang::error::Error;
 use crate::lang::expr::Expr;
@@ -279,13 +277,8 @@ impl<'a> Checker<'a> {
             return Ok(definition.signature.clone());
         }
 
-        if attributes(name).is_some() {
-            return Err(Error::Arity {
-                span,
-                name: name.to_owned(),
-                wanted: 1,
-                found: 0,
-            });
+        if let Some(of) = signature(name) {
+            return Ok(of);
         }
 
         Err(Error::Unknown {
@@ -297,12 +290,6 @@ impl<'a> Checker<'a> {
     fn apply(&self, expr: &Expr, locals: &mut Vec<(String, Type)>) -> Result<Type, Error> {
         let mut arguments = Vec::new();
         let function = spine(expr, &mut arguments);
-
-        if let Kind::Name(name) = &function.kind {
-            if let Some(element) = ELEMENTS.iter().find(|element| *element == name) {
-                return self.element(element, &arguments, expr.span, locals);
-            }
-        }
 
         let mut rest = self.infer(function, locals)?;
 
@@ -329,70 +316,6 @@ impl<'a> Checker<'a> {
         }
 
         Ok(rest)
-    }
-
-    fn element(
-        &self,
-        element: &'static str,
-        arguments: &[&Expr],
-        span: Span,
-        locals: &mut Vec<(String, Type)>,
-    ) -> Result<Type, Error> {
-        let declared = attributes(element).unwrap_or_default();
-        let wanted = usize::from(takes_children(element)) + 1;
-
-        if arguments.is_empty() || arguments.len() > wanted {
-            return Err(Error::Arity {
-                span,
-                name: element.to_owned(),
-                wanted,
-                found: arguments.len(),
-            });
-        }
-
-        let given = self.infer(arguments[0], locals)?;
-
-        let Type::Record(given) = given else {
-            return Err(Error::Mismatch {
-                span: arguments[0].span,
-                wanted: "a record".to_owned(),
-                found: given.to_string(),
-            });
-        };
-
-        for field in &given {
-            let Some(attribute) = declared.iter().find(|other| other.name == field.name) else {
-                return Err(Error::UnknownField {
-                    span: arguments[0].span,
-                    element,
-                    field: field.name.clone(),
-                });
-            };
-
-            if !field.of.same(&attribute.of) {
-                return Err(Error::Mismatch {
-                    span: arguments[0].span,
-                    wanted: format!("{} :: {}", attribute.name, attribute.of),
-                    found: format!("{} :: {}", field.name, field.of),
-                });
-            }
-        }
-
-        for attribute in &declared {
-            if attribute.required && !given.iter().any(|field| field.name == attribute.name) {
-                return Err(Error::MissingField {
-                    span: arguments[0].span,
-                    element,
-                    field: attribute.name,
-                });
-            }
-        }
-
-        if let Some(children) = arguments.get(1) {
-            self.expect(children, &Type::List(Box::new(named("Node"))), locals)?;
-        }
-
-        Ok(named("Node"))
     }
 }
 

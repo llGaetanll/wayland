@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 
+use crate::lang::attributes::signature;
 use crate::lang::attributes::ELEMENTS;
-use crate::lang::build::element;
+use crate::lang::build::element as element_from;
 use crate::lang::checker::Checker;
 use crate::lang::definition::Definition;
 use crate::lang::error::Error;
@@ -241,8 +242,8 @@ impl Program {
             .map(|argument| self.eval(argument, locals, running))
             .collect::<Result<Vec<Value>, Error>>()?;
 
-        if let Some(element_name) = ELEMENTS.iter().find(|element| **element == name) {
-            return self.build(element_name, values, span);
+        if let Some(found) = ELEMENTS.iter().find(|element| **element == name) {
+            return self.element(found, values, span, running);
         }
 
         let Some(definition) = self.definitions.get(&name) else {
@@ -312,25 +313,36 @@ impl Program {
         Ok(Value::Record(given))
     }
 
-    fn build(
+    fn element(
         &self,
-        name: &'static str,
+        element: &'static str,
         mut values: Vec<Value>,
         span: Span,
+        running: &mut Vec<String>,
     ) -> Result<Value, Error> {
+        let Some(Type::Function(attributes, _)) = signature(element) else {
+            return Err(Error::Unknown {
+                span,
+                name: element.to_owned(),
+            });
+        };
+
         if values.is_empty() || values.len() > 2 {
             return Err(Error::Arity {
                 span,
-                name: name.to_owned(),
+                name: element.to_owned(),
                 wanted: 1,
                 found: values.len(),
             });
         }
 
-        let children = (values.len() > 1).then(|| values.remove(1));
+        let given = self.complete(values.remove(0), &attributes, running)?;
+        let children = (!values.is_empty()).then(|| values.remove(0));
 
-        match values.remove(0) {
-            Value::Record(fields) => Ok(Value::Element(element(name, fields, children, span)?)),
+        match given {
+            Value::Record(fields) => Ok(Value::Element(element_from(
+                element, fields, children, span,
+            )?)),
             found => Err(Error::WrongType {
                 span,
                 wanted: "a record",
@@ -423,11 +435,11 @@ mod tests {
 
             let swatch :: Str -> Color -> Node
             let swatch id fill =
-                box { id, background = fill, width = 96, at = { x = 4, y = 8 } } []
+                box { id, background = fill, width = 96, height = 64, at = { x = 4, y = 8 } } []
 
             let main :: Node
             let main =
-                box { id = "root", height = 200 } [
+                box { id = "root", width = 320, height = 200 } [
                     swatch "swatch" accent,
                     text { id = "t", content = "hi" } ]
             "#,
@@ -453,7 +465,7 @@ mod tests {
         let program = parse(
             r#"
             let main :: Node
-            let main = let name = "root" in box { id = name }
+            let main = let name = "root" in box { id = name, width = 1, height = 1 } []
             "#,
         );
 
@@ -465,7 +477,7 @@ mod tests {
         let program = parse(
             r#"
             let dot :: { id :: Str, at :: { x :: Num, y :: Num } } -> Node
-            let dot { id, at } = box { id, at, width = 10 }
+            let dot { id, at } = box { id, at, width = 10, height = 10 } []
 
             let main :: Node
             let main = dot { id = "dot", at = { x = 3, y = 4 } }
@@ -487,7 +499,7 @@ mod tests {
                  that keeps
                  going ]]--
             let main :: Node
-            let main = box { id = "root" } -- and one that does not
+            let main = box { id = "root", width = 1, height = 1 } [] -- and one that does not
             "#,
         );
 
@@ -502,7 +514,9 @@ mod tests {
             let theme = { ink = { paper = #ececf0 }, size = 32 }
 
             let main :: Node
-            let main = box { id = "root", background = theme.ink.paper, width = theme.size }
+            let main =
+                box { id = "root", background = theme.ink.paper, width = theme.size,
+                      height = 1 } []
             "#,
         );
 
@@ -517,7 +531,7 @@ mod tests {
         let program = parse(
             r#"
             let wrap :: Str -> Node
-            let wrap id = box { id }
+            let wrap id = box { id, width = 1, height = 1 } []
 
             let main :: Node
             let main = wrap { name = "root" }.name
@@ -532,7 +546,7 @@ mod tests {
         let program = parse(
             r#"
             let main :: Node
-            let main = box { id = "root", width = 2 + 3 * 4, height = (2 + 3) * 4 }
+            let main = box { id = "root", width = 2 + 3 * 4, height = (2 + 3) * 4 } []
             "#,
         );
 
@@ -544,8 +558,9 @@ mod tests {
 
     #[test]
     fn subtraction_is_left_associative() {
-        let program =
-            parse(r#"let main :: Node let main = box { id = "root", width = 10 - 3 - 2 }"#);
+        let program = parse(
+            r#"let main :: Node let main = box { id = "x", width = 10 - 3 - 2, height = 1 } []"#,
+        );
 
         assert_eq!(
             program.node("main").expect("the tree builds").style.width,
@@ -561,7 +576,7 @@ mod tests {
             let half n = n / 2
 
             let main :: Node
-            let main = box { id = "root", width = half 20 + 4, height = half 20 -1 }
+            let main = box { id = "root", width = half 20 + 4, height = half 20 -1 } []
             "#,
         );
 
@@ -576,7 +591,7 @@ mod tests {
         let program = parse(
             r#"
             let main :: Node
-            let main = box { id = "root", at = { x = -4, y = 2 - -3 } }
+            let main = box { id = "root", at = { x = -4, y = 2 - -3 }, width = 1, height = 1 } []
             "#,
         );
 
@@ -588,7 +603,8 @@ mod tests {
 
     #[test]
     fn a_division_by_zero_is_refused() {
-        let program = parse(r#"let main :: Node let main = box { id = "root", width = 10 / 0 }"#);
+        let program =
+            parse(r#"let main :: Node let main = box { id = "x", width = 10 / 0, height = 1 } []"#);
 
         assert!(matches!(
             program.node("main"),
@@ -598,8 +614,9 @@ mod tests {
 
     #[test]
     fn arithmetic_on_something_that_is_not_a_number_is_refused() {
-        let found =
-            refuse(r#"let main :: Node let main = box { id = "root", width = #c84b31 + 1 }"#);
+        let found = refuse(
+            r#"let main :: Node let main = box { id = "x", width = #c84b31 + 1, height = 1 } []"#,
+        );
 
         assert!(matches!(found, Error::Mismatch { .. }));
     }
@@ -612,7 +629,7 @@ mod tests {
             let theme = { paper = #ececf0 }
 
             let main :: Node
-            let main = box { id = "root", background = theme.accent }
+            let main = box { id = "root", background = theme.accent, width = 1, height = 1 } []
             "#,
         );
 
@@ -621,17 +638,20 @@ mod tests {
 
     #[test]
     fn a_field_of_something_that_is_not_a_record_is_refused() {
-        let found = refuse(r#"let main :: Node let main = box { id = "root", width = 10.x }"#);
+        let found =
+            refuse(r#"let main :: Node let main = box { id = "x", width = 10.x, height = 1 } []"#);
 
         assert!(matches!(found, Error::Mismatch { .. }));
     }
 
     #[test]
     fn a_position_with_a_field_it_does_not_have_is_refused() {
-        let found =
-            refuse(r#"let main :: Node let main = box { id = "root", at = { x = 1, z = 2 } }"#);
+        let found = refuse(
+            r#"let main :: Node
+               let main = box { id = "x", at = { x = 1, z = 2 }, width = 1, height = 1 } []"#,
+        );
 
-        assert!(matches!(found, Error::Mismatch { .. }));
+        assert!(matches!(found, Error::ExtraField { .. }));
     }
 
     #[test]
@@ -642,7 +662,8 @@ mod tests {
             let paper = #ececf0
 
             let tile :: { id :: Str, radius :: Num = 16, fill :: Color = paper } -> Node
-            let tile { id, radius, fill } = box { id, radius, background = fill }
+            let tile { id, radius, fill } =
+                box { id, radius, background = fill, width = 1, height = 1 } []
 
             let main :: Node
             let main = tile { id = "tile" }
@@ -660,7 +681,7 @@ mod tests {
         let program = parse(
             r#"
             let tile :: { id :: Str, radius :: Num = 16 } -> Node
-            let tile { id, radius } = box { id, radius }
+            let tile { id, radius } = box { id, radius, width = 1, height = 1 } []
 
             let main :: Node
             let main = tile { id = "tile", radius = 4 }
@@ -682,7 +703,8 @@ mod tests {
         let program = parse(
             r#"
             let tile :: { id :: Str, radius :: Num = 16 } -> Node
-            let tile attrs = box { id = attrs.id, radius = attrs.radius }
+            let tile attrs =
+                box { id = attrs.id, radius = attrs.radius, width = 1, height = 1 } []
 
             let main :: Node
             let main = tile { id = "tile" }
@@ -704,7 +726,8 @@ mod tests {
         let found = refuse(
             r#"
             let tile :: { id :: Str, radius :: Num = 16, fill :: Color } -> Node
-            let tile { id, radius, fill } = box { id, radius, background = fill }
+            let tile { id, radius, fill } =
+                box { id, radius, background = fill, width = 1, height = 1 } []
 
             let main :: Node
             let main = tile { id = "tile" }
@@ -731,16 +754,16 @@ mod tests {
 
     #[test]
     fn a_node_without_an_id_is_refused() {
-        let found = refuse("let main :: Node let main = box { width = 10 }");
+        let found = refuse("let main :: Node let main = box { width = 10, height = 1 } []");
 
-        assert!(matches!(found, Error::MissingField { field: "id", .. }));
+        assert!(matches!(found, Error::MissingArgument { .. }));
     }
 
     #[test]
     fn children_given_to_text_are_refused() {
         let found = refuse(r#"let main :: Node let main = text { id = "t", content = "hi" } []"#);
 
-        assert!(matches!(found, Error::Arity { .. }));
+        assert!(matches!(found, Error::Mismatch { .. }));
     }
 
     #[test]
@@ -767,7 +790,7 @@ mod tests {
             let half n = n / 2
 
             let main :: Node
-            let main = box { id = "root", width = half 20 }
+            let main = box { id = "root", width = half 20, height = 1 } []
             "#,
         );
 
@@ -806,7 +829,7 @@ mod tests {
                 let add a b = a + b
 
                 let main :: Node
-                let main = box { id = "root", width = add 1 }
+                let main = box { id = "root", width = add 1, height = 1 } []
                 "#
             ),
             Error::Arity { .. }
@@ -816,7 +839,7 @@ mod tests {
     #[test]
     fn applying_something_that_is_not_a_function_is_refused() {
         assert!(matches!(
-            refuse(r#"let main :: Node let main = box { id = "root", width = 1 2 }"#),
+            refuse(r#"let main :: Node let main = box { id = "x", width = 1 2, height = 1 } []"#),
             Error::Mismatch { .. }
         ));
     }
@@ -832,7 +855,7 @@ mod tests {
     #[test]
     fn an_empty_list_with_nothing_to_tell_its_type_is_refused() {
         assert!(matches!(
-            refuse(r#"let main :: Node let main = box { id = "root", width = [] }"#),
+            refuse(r#"let main :: Node let main = box { id = "x", width = [], height = 1 } []"#),
             Error::EmptyList { .. }
         ));
     }
@@ -840,7 +863,7 @@ mod tests {
     #[test]
     fn an_attribute_of_the_wrong_type_is_refused() {
         assert!(matches!(
-            refuse("let main :: Node let main = box { id = 4 }"),
+            refuse("let main :: Node let main = box { id = 4, width = 1, height = 1 } []"),
             Error::Mismatch { .. }
         ));
     }
@@ -851,7 +874,7 @@ mod tests {
             refuse(
                 r#"
                 let tile :: { id :: Str, radius :: Num = "big" } -> Node
-                let tile { id, radius } = box { id, radius }
+                let tile { id, radius } = box { id, radius, width = 1, height = 1 } []
 
                 let main :: Node
                 let main = tile { id = "tile" }
@@ -859,6 +882,32 @@ mod tests {
             ),
             Error::Mismatch { .. }
         ));
+    }
+
+    #[test]
+    fn a_box_without_children_is_refused() {
+        assert!(matches!(
+            refuse(r#"let main :: Node let main = box { id = "x", width = 1, height = 1 }"#),
+            Error::Arity { .. }
+        ));
+    }
+
+    #[test]
+    fn an_attribute_the_element_does_not_take_is_refused() {
+        assert!(matches!(
+            refuse(r#"let main :: Node let main = text { id = "t", content = "hi", width = 1 }"#),
+            Error::ExtraField { .. }
+        ));
+    }
+
+    #[test]
+    fn a_box_left_without_a_background_gets_one_that_cannot_be_seen() {
+        let program =
+            parse(r#"let main :: Node let main = box { id = "x", width = 1, height = 1 } []"#);
+        let tree = program.node("main").expect("the tree builds");
+
+        assert_eq!(tree.style.background.map(|colour| colour.a), Some(0.0));
+        assert!(!crate::svg::to_svg(&tree).contains("<rect"));
     }
 
     #[test]

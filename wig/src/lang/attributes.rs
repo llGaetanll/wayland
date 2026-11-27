@@ -1,23 +1,59 @@
+use crate::color::Color;
 use crate::lang::attribute::Attribute;
+use crate::lang::expr::Expr;
+use crate::lang::expr::Kind;
 use crate::lang::r#type::Type;
+use crate::lang::span::Span;
 use crate::lang::type_field::TypeField;
 
 pub const ELEMENTS: [&str; 2] = ["box", "text"];
 
+pub fn signature(element: &str) -> Option<Type> {
+    let fields = attributes(element)?
+        .into_iter()
+        .map(|attribute| TypeField {
+            name: attribute.name.to_owned(),
+            of: attribute.of,
+            default: attribute.default,
+        })
+        .collect();
+
+    let result = named("Node");
+
+    let of = match takes_children(element) {
+        true => Type::Function(
+            Box::new(Type::List(Box::new(named("Node")))),
+            Box::new(result),
+        ),
+        false => result,
+    };
+
+    Some(Type::Function(Box::new(Type::Record(fields)), Box::new(of)))
+}
+
 pub fn attributes(element: &str) -> Option<Vec<Attribute>> {
-    let mut out = vec![
+    let shared = vec![
         required("id", named("Str")),
-        optional("width", named("Num")),
-        optional("height", named("Num")),
-        optional("radius", named("Num")),
-        optional("background", named("Color")),
-        optional("opacity", named("Num")),
-        optional("at", position()),
+        defaulted("opacity", named("Num"), number(1.0)),
+        defaulted("at", position(), origin()),
     ];
 
     match element {
-        "box" => Some(out),
+        "box" => {
+            let mut out = shared;
+            out.push(required("width", named("Num")));
+            out.push(required("height", named("Num")));
+            out.push(defaulted("radius", named("Num"), number(0.0)));
+            out.push(defaulted(
+                "background",
+                named("Color"),
+                colour(Color::rgba(0, 0, 0, 0.0)),
+            ));
+
+            Some(out)
+        }
         "text" => {
+            let mut out = shared;
             out.push(required("content", named("Str")));
 
             Some(out)
@@ -34,11 +70,11 @@ pub fn named(name: &str) -> Type {
     Type::Name(name.to_owned())
 }
 
-pub fn position() -> Type {
-    Type::Record(vec![field("x"), field("y")])
+fn position() -> Type {
+    Type::Record(vec![coordinate("x"), coordinate("y")])
 }
 
-fn field(name: &str) -> TypeField {
+fn coordinate(name: &str) -> TypeField {
     TypeField {
         name: name.to_owned(),
         of: named("Num"),
@@ -46,18 +82,42 @@ fn field(name: &str) -> TypeField {
     }
 }
 
+fn origin() -> Expr {
+    Expr {
+        kind: Kind::Record(vec![
+            ("x".to_owned(), number(0.0)),
+            ("y".to_owned(), number(0.0)),
+        ]),
+        span: Span::default(),
+    }
+}
+
+fn number(value: f64) -> Expr {
+    Expr {
+        kind: Kind::Number(value),
+        span: Span::default(),
+    }
+}
+
+fn colour(value: Color) -> Expr {
+    Expr {
+        kind: Kind::Colour(value),
+        span: Span::default(),
+    }
+}
+
 fn required(name: &'static str, of: Type) -> Attribute {
     Attribute {
         name,
         of,
-        required: true,
+        default: None,
     }
 }
 
-fn optional(name: &'static str, of: Type) -> Attribute {
+fn defaulted(name: &'static str, of: Type, default: Expr) -> Attribute {
     Attribute {
         name,
         of,
-        required: false,
+        default: Some(default),
     }
 }

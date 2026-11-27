@@ -1,5 +1,6 @@
 use std::fmt::Write;
 
+use crate::color::Color;
 use crate::defaults::FONT_ASCENT;
 use crate::defaults::FONT_FAMILY;
 use crate::defaults::FONT_SIZE;
@@ -38,9 +39,11 @@ fn push_node(node: &Node, out: &mut String, depth: usize) {
         position.y
     );
 
-    if let (Some(background), Some(width), Some(height)) =
-        (node.style.background, node.style.width, node.style.height)
-    {
+    if let (Some(background), Some(width), Some(height)) = (
+        visible(node.style.background),
+        node.style.width,
+        node.style.height,
+    ) {
         let _ = writeln!(
             out,
             r#"{pad}  <rect width="{width}" height="{height}" rx="{}" fill="rgb({}, {}, {})" fill-opacity="{}"/>"#,
@@ -68,6 +71,10 @@ fn push_node(node: &Node, out: &mut String, depth: usize) {
     }
 
     let _ = writeln!(out, "{pad}</g>");
+}
+
+fn visible(background: Option<Color>) -> Option<Color> {
+    background.filter(|colour| colour.a > 0.0)
 }
 
 fn escape(text: &str) -> String {
