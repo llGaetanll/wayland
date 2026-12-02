@@ -7,3 +7,6 @@ eww-state/target/
 
 # Cloned by .zshrc on first run.
 .config/zsh/plugins/
+
+# zsh writes its completion cache next to .zshrc, which is linked here.
+.config/zsh/.zcompdump*
