@@ -90,9 +90,7 @@ impl EwwCli {
 
     /// Ask the server something, and say what it said.
     fn query(&self, args: &[&str]) -> Option<String> {
-        if self.probe().is_none() {
-            return None;
-        }
+        self.probe()?;
         let mut all = vec!["-c", self.config_dir.to_str().unwrap_or("."), NO_FORK];
         all.extend_from_slice(args);
         exec::out("eww", &all)

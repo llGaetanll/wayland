@@ -63,6 +63,7 @@ name = "module-backlight"
 version = "0.1.0"
 dependencies = [
  "api-core",
+ "eval",
  "util-exec",
 ]
 
@@ -90,7 +91,7 @@ name = "module-battery"
 version = "0.1.0"
 dependencies = [
  "api-core",
- "util-exec",
+ "eval",
 ]
 
 [[package]]
