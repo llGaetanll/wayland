@@ -1,4 +1,11 @@
-hl.config({ misc = { force_default_wallpaper = 0, disable_hyprland_logo = true } })
+-- Monitors blanked with SUPER + Home stay off until that key is pressed
+-- again: neither typing nor the mouse wakes them (terra is left running).
+hl.config({ misc = {
+    force_default_wallpaper = 0,
+    disable_hyprland_logo = true,
+    key_press_enables_dpms = false,
+    mouse_move_enables_dpms = false,
+} })
 
 -- no_warps: Hyprland otherwise yanks the cursor to the centre of a newly
 -- focused window, which is jarring when an app is sent to its own Space.

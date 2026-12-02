@@ -26,6 +26,9 @@ return {
     { key = mod .. " + ALT + plus",  action = hl.dsp.exec_cmd(bright_up),   opts = ramp },
     { key = mod .. " + ALT + minus", action = hl.dsp.exec_cmd(bright_down), opts = ramp },
 
+    -- Monitors off / on. The machine keeps running; only this key wakes them.
+    { key = mod .. " + Home", action = hl.dsp.dpms({ action = "toggle" }), opts = locked },
+
     -- Laptop function row, bound by keysym: they arrive as ordinary XF86 keys.
     { key = "XF86AudioRaiseVolume", action = hl.dsp.exec_cmd(vol_up),   opts = ramp },
     { key = "XF86AudioLowerVolume", action = hl.dsp.exec_cmd(vol_down), opts = ramp },
