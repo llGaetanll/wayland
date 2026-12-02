@@ -88,8 +88,9 @@
       (label :class "batt-val" :text {batt.health} :halign "end")
       (label :class "batt-val" :text "${batt.cycles} cycles" :halign "end"))))
 
-(defwindow battery-menu
+(defwindow battery-menu [screen]
+  :monitor screen
   ;; Same 373px and the same top-right anchor as the Sound and Wi-Fi panels.
-  :monitor 0 :geometry (geometry :anchor "top right" :x "10px" :y "5px" :width "373px")
+  :geometry (geometry :anchor "top right" :x "10px" :y "5px" :width "373px")
   :stacking "overlay" :focusable false
   (battery-panel))

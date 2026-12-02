@@ -74,14 +74,16 @@
   (slider-panel :title "Display" :icon bri_icon :value bri_pct
                 :onchange "eww-state brightness set {}"))
 
-(defwindow volume-menu
+(defwindow volume-menu [screen]
+  :monitor screen
   ;; 8 / 4 / 298 pt x 1.25, the same width as the Wi-Fi and Bluetooth panels.
-  :monitor 0 :geometry (geometry :anchor "top right" :x "10px" :y "5px" :width "373px")
+  :geometry (geometry :anchor "top right" :x "10px" :y "5px" :width "373px")
   :stacking "overlay" :focusable false
   (vol-slider))
 
-(defwindow brightness-menu
+(defwindow brightness-menu [screen]
+  :monitor screen
   ;; 8 / 4 / 298 pt x 1.25
-  :monitor 0 :geometry (geometry :anchor "top right" :x "10px" :y "5px" :width "373px")
+  :geometry (geometry :anchor "top right" :x "10px" :y "5px" :width "373px")
   :stacking "overlay" :focusable false
   (bri-slider))

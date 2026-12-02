@@ -57,8 +57,8 @@
 
 ;; focusable false is required: true grabs keyboard focus and breaks the
 ;; click-outside backdrop. The cost is no Esc dismiss, which needs focus.
-(defwindow wifi-menu
-  :monitor 0
+(defwindow wifi-menu [screen]
+  :monitor screen
   ;; 8 / 4 / 298 pt x 1.25
   :geometry (geometry :anchor "top right" :x "10px" :y "5px" :width "373px")
   :stacking "overlay"

@@ -49,8 +49,8 @@
 ;; :exclusive true reserves the strip so windows sit below the bar, not under it.
 ;; Whether it shows at all is the daemon's call: it hides bar and dock together
 ;; on a fullscreen Space.
-(defwindow bar
-  :monitor 0
+(defwindow bar [screen]
+  :monitor screen
   :geometry (geometry :x "0px" :y "0px" :width "100%"
                       :height "30px" :anchor "top center")   ;; 24pt x 1.25
   :stacking "overlay"

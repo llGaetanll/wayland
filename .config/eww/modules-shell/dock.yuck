@@ -52,8 +52,8 @@
         (minimized :addr {m.addr} :thumb {m.thumb} :icon {m.icon}
                    :title {m.title} :width {m.width})))))
 
-(defwindow dock
-  :monitor 0
+(defwindow dock [screen]
+  :monitor screen
   ;; A measured 5pt of desktop below the slab, x 1.25 scale. eww resolves
   ;; defwindow geometry statically (a variable is "Unknown variable" at open
   ;; time), so this is a literal. KEEP IN SYNC with $ui-scale in metrics.scss.
@@ -76,8 +76,8 @@
 ;; KEEP IN SYNC with $dock-tile in theme/metrics.scss, and with general:gaps_out
 ;; (20) and general:border_size (1) in ~/.config/hypr/config/options.lua, which
 ;; are what put a tiled window's bottom edge 21px up.
-(defwindow dock-low
-  :monitor 0
+(defwindow dock-low [screen]
+  :monitor screen
   :geometry (geometry :y "-55px" :anchor "bottom center")
   :stacking "overlay"
   :exclusive false

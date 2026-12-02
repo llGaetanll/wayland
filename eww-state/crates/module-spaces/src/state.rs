@@ -144,6 +144,23 @@ impl StateSpaces {
         self.layout.tiled()
     }
 
+    /// The monitors to put a bar and a dock on. Before the first look this is
+    /// the first monitor alone, which is where they always went, so the bar
+    /// comes up at once rather than waiting on the compositor.
+    /// The monitor a menu, the launcher or a screenshot opens on: the one the
+    /// person is working on.
+    pub fn focused_monitor(&self) -> i32 {
+        self.layout.focused_monitor
+    }
+
+    pub fn monitors(&self) -> Vec<i32> {
+        if self.layout.monitors.is_empty() {
+            vec![0]
+        } else {
+            self.layout.monitors.clone()
+        }
+    }
+
     /// Every window the compositor is showing, as `(pid, class)`.
     ///
     /// Handed up so the Battery panel can attribute CPU time to the app whose

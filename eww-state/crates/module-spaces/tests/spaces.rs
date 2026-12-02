@@ -90,6 +90,8 @@ fn answer(
             .find(|c| c.workspace == focused)
             .map(|c| c.addr.clone()),
         clients,
+        monitors: vec![0],
+        focused_monitor: 0,
     };
     let id = look_id(actions);
     drive(state, EventSpaces::Sampled { id, snapshot })

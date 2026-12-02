@@ -17,7 +17,7 @@ pub trait EwwSink {
     /// `eww update k=v …`
     fn update(&mut self, pairs: &[(&str, &str)]) -> bool;
     /// `eww open-many …`
-    fn open(&mut self, windows: &[String]) -> bool;
+    fn open(&mut self, windows: &[Window]) -> bool;
     /// `eww close …`
     fn close(&mut self, windows: &[String]) -> bool;
     /// `eww close-all`
@@ -89,11 +89,10 @@ impl Reconciler {
             }
         }
         if !to_open.is_empty() {
-            let names: Vec<String> = to_open.iter().map(|w| w.name()).collect();
             // Only record an open that worked. eww does not deduplicate opens,
             // so believing in a window we never opened would orphan the surface
             // the next time we "reopen" it.
-            if sink.open(&names) {
+            if sink.open(&to_open) {
                 self.open.extend(to_open);
             }
         }
@@ -117,8 +116,15 @@ mod tests {
             self.calls.push(format!("update {}", body.join(" ")));
             true
         }
-        fn open(&mut self, windows: &[String]) -> bool {
-            self.calls.push(format!("open {}", windows.join(" ")));
+        fn open(&mut self, windows: &[Window]) -> bool {
+            let specs: Vec<String> = windows
+                .iter()
+                .map(|w| {
+                    let (spec, arg) = w.open_spec();
+                    format!("{spec}[{arg}]")
+                })
+                .collect();
+            self.calls.push(format!("open {}", specs.join(" ")));
             !self.fail_open
         }
         fn close(&mut self, windows: &[String]) -> bool {
@@ -154,26 +160,26 @@ mod tests {
     #[test]
     fn windows_close_before_they_open() {
         let (mut r, mut f) = (Reconciler::new(), Fake::default());
-        let mut want = BTreeSet::from([Window::Bar, Window::Dock]);
+        let mut want = BTreeSet::from([Window::Bar(0), Window::Dock(0)]);
         r.sync_windows(&want, &mut f);
 
-        want.insert(Window::Menu(MenuId::Wifi));
-        want.insert(Window::MenuBackdrop);
+        want.insert(Window::Menu(MenuId::Wifi, 0));
+        want.insert(Window::MenuBackdrop(0));
         r.sync_windows(&want, &mut f);
 
         // Switching menus: the old panel goes before the new one arrives, and
         // the shared backdrop is left alone rather than flickering.
-        want.remove(&Window::Menu(MenuId::Wifi));
-        want.insert(Window::Menu(MenuId::Bt));
+        want.remove(&Window::Menu(MenuId::Wifi, 0));
+        want.insert(Window::Menu(MenuId::Bt, 0));
         r.sync_windows(&want, &mut f);
 
         assert_eq!(
             f.calls,
             [
-                "open bar dock",
-                "open menu-backdrop wifi-menu",
+                "open bar:bar-0[bar-0:screen=0] dock:dock-0[dock-0:screen=0]",
+                "open menu-backdrop:menu-backdrop[menu-backdrop:screen=0] wifi-menu:wifi-menu[wifi-menu:screen=0]",
                 "close wifi-menu",
-                "open bt-menu",
+                "open bt-menu:bt-menu[bt-menu:screen=0]",
             ]
         );
     }
@@ -185,23 +191,23 @@ mod tests {
     fn a_backdrop_opens_before_the_panel_it_sits_behind() {
         let (mut r, mut f) = (Reconciler::new(), Fake::default());
         r.sync_windows(
-            &BTreeSet::from([Window::Menu(MenuId::Wifi), Window::MenuBackdrop]),
+            &BTreeSet::from([Window::Menu(MenuId::Wifi, 0), Window::MenuBackdrop(0)]),
             &mut f,
         );
         r.sync_windows(
             &BTreeSet::from([
-                Window::Menu(MenuId::Wifi),
-                Window::MenuBackdrop,
-                Window::Shot,
-                Window::ShotBackdrop,
+                Window::Menu(MenuId::Wifi, 0),
+                Window::MenuBackdrop(0),
+                Window::Shot(0),
+                Window::ShotBackdrop(0),
             ]),
             &mut f,
         );
         assert_eq!(
             f.calls,
             [
-                "open menu-backdrop wifi-menu",
-                "open shot-backdrop shot-menu"
+                "open menu-backdrop:menu-backdrop[menu-backdrop:screen=0] wifi-menu:wifi-menu[wifi-menu:screen=0]",
+                "open shot-backdrop:shot-backdrop[shot-backdrop:screen=0] shot-menu:shot-menu[shot-menu:screen=0]"
             ]
         );
     }
@@ -209,10 +215,10 @@ mod tests {
     #[test]
     fn nothing_is_said_when_nothing_changed() {
         let (mut r, mut f) = (Reconciler::new(), Fake::default());
-        let want = BTreeSet::from([Window::Bar]);
+        let want = BTreeSet::from([Window::Bar(0)]);
         r.sync_windows(&want, &mut f);
         r.sync_windows(&want, &mut f);
-        assert_eq!(f.calls, ["open bar"]);
+        assert_eq!(f.calls, ["open bar:bar-0[bar-0:screen=0]"]);
     }
 
     #[test]
@@ -222,22 +228,35 @@ mod tests {
             fail_open: true,
             ..Default::default()
         };
-        let want = BTreeSet::from([Window::Bar]);
+        let want = BTreeSet::from([Window::Bar(0)]);
         r.sync_windows(&want, &mut f);
         r.sync_windows(&want, &mut f);
-        assert_eq!(f.calls, ["open bar", "open bar"]);
+        assert_eq!(
+            f.calls,
+            [
+                "open bar:bar-0[bar-0:screen=0]",
+                "open bar:bar-0[bar-0:screen=0]"
+            ]
+        );
     }
 
     #[test]
     fn after_an_eww_restart_everything_is_republished() {
         let (mut r, mut f) = (Reconciler::new(), Fake::default());
         r.sync_vars(&vars(&[("clock", "10:00")]), &mut f);
-        r.sync_windows(&BTreeSet::from([Window::Bar]), &mut f);
+        r.sync_windows(&BTreeSet::from([Window::Bar(0)]), &mut f);
         f.calls.clear();
 
         r.reset(&mut f);
         r.sync_vars(&vars(&[("clock", "10:00")]), &mut f);
-        r.sync_windows(&BTreeSet::from([Window::Bar]), &mut f);
-        assert_eq!(f.calls, ["close-all", "update clock=10:00", "open bar"]);
+        r.sync_windows(&BTreeSet::from([Window::Bar(0)]), &mut f);
+        assert_eq!(
+            f.calls,
+            [
+                "close-all",
+                "update clock=10:00",
+                "open bar:bar-0[bar-0:screen=0]"
+            ]
+        );
     }
 }

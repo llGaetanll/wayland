@@ -1,8 +1,9 @@
 //! Asking the compositor what its layout is.
 //!
-//! Two commands, because one of them cannot answer the other's question:
-//! `clients` lists every window, and `activeworkspace` says which workspace is
-//! focused and which window on it has focus.
+//! Three commands, because none of them can answer another's question:
+//! `clients` lists every window, `activeworkspace` says which workspace is
+//! focused and which window on it has focus, and `monitors` says what there is
+//! to put a bar on.
 
 use api::JobId;
 
@@ -18,7 +19,8 @@ use crate::model::WorkspaceId;
 pub fn look(id: JobId) -> Vec<EventSpaces> {
     let clients = exec::out("hyprctl", &["clients"]);
     let active = exec::out("hyprctl", &["activeworkspace"]);
-    let Some((clients, active)) = clients.zip(active) else {
+    let monitors = exec::out("hyprctl", &["monitors"]);
+    let (Some(clients), Some(active), Some(monitors)) = (clients, active, monitors) else {
         return vec![EventSpaces::Finished { id }];
     };
     let (focused, focused_window) = parse_active(&active);
@@ -26,11 +28,35 @@ pub fn look(id: JobId) -> Vec<EventSpaces> {
         focused,
         active: focused_window,
         clients: parse_clients(&clients),
+        monitors: parse_monitors(&monitors),
+        focused_monitor: parse_active_monitor(&active),
     };
     vec![
         EventSpaces::Sampled { id, snapshot },
         EventSpaces::Finished { id },
     ]
+}
+
+/// `activeworkspace` names the monitor the focused workspace is on in an
+/// indented `monitorID: <n>` line.
+fn parse_active_monitor(out: &str) -> i32 {
+    out.lines()
+        .find_map(|l| l.trim().strip_prefix("monitorID:"))
+        .and_then(|n| n.trim().parse().ok())
+        .unwrap_or_default()
+}
+
+/// `hyprctl monitors` opens each monitor's block with `Monitor <name> (ID <n>):`.
+fn parse_monitors(out: &str) -> Vec<i32> {
+    let mut ids: Vec<i32> = out
+        .lines()
+        .filter(|l| l.starts_with("Monitor "))
+        .filter_map(|l| l.split("(ID ").nth(1))
+        .filter_map(|rest| rest.split(')').next())
+        .filter_map(|n| n.trim().parse().ok())
+        .collect();
+    ids.sort_unstable();
+    ids
 }
 
 /// `hyprctl clients` prints a block per window: a header naming the address,
@@ -142,6 +168,20 @@ fn parse_active(out: &str) -> (WorkspaceId, Option<WindowAddr>) {
 #[cfg(test)]
 mod tests {
     use super::parse_active;
+
+    #[test]
+    fn monitors_are_listed_by_id_in_order() {
+        let out = "Monitor DP-2 (ID 1):\n\t3840x2160@59.99700 at 3840x0\n\nMonitor HDMI-A-1 (ID 0):\n\t3840x2160@60.00000 at 0x0\n";
+        assert_eq!(super::parse_monitors(out), [0, 1]);
+        assert_eq!(super::parse_monitors(""), Vec::<i32>::new());
+    }
+
+    #[test]
+    fn the_focused_monitor_is_the_active_workspace_s() {
+        let out = "workspace 2 (2) on monitor DP-2:\n\tmonitorID: 1\n\twindows: 2\n";
+        assert_eq!(super::parse_active_monitor(out), 1);
+        assert_eq!(super::parse_active_monitor(""), 0);
+    }
     use super::parse_clients;
 
     /// Real `hyprctl clients` output, trimmed to the fields anything reads.

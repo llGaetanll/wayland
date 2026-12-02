@@ -124,6 +124,10 @@ pub struct Snapshot {
     /// The focused window, if the focused workspace has one.
     pub active: Option<WindowAddr>,
     pub clients: Vec<Client>,
+    /// Every connected monitor, by the compositor's id, in id order.
+    pub monitors: Vec<i32>,
+    /// The monitor the focused workspace is on, which is where the cursor is.
+    pub focused_monitor: i32,
 }
 
 impl Snapshot {

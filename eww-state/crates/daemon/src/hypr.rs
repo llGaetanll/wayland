@@ -30,6 +30,11 @@ fn is_interesting(line: &str) -> bool {
             | "movewindow"
             | "movewindowv2"
             | "changefloatingmode"
+            // A monitor coming or going changes what there is to put a bar on.
+            | "monitoradded"
+            | "monitoraddedv2"
+            | "monitorremoved"
+            | "monitorremovedv2"
     )
 }
 
@@ -85,6 +90,10 @@ mod tests {
         assert!(is_interesting("fullscreen>>1"));
         assert!(is_interesting("workspacev2>>2,2"));
         assert!(is_interesting("closewindow>>abc123"));
+        assert!(is_interesting(
+            "monitoraddedv2>>1,DP-2,Dell Inc. DELL U3223QE"
+        ));
+        assert!(is_interesting("monitorremoved>>DP-2"));
         assert!(!is_interesting("activelayout>>keyboard,us"));
         assert!(!is_interesting("windowtitle>>abc123"));
     }

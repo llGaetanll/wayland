@@ -265,28 +265,37 @@ impl StateBar {
         let mut w = BTreeSet::new();
         // A fullscreen Space is the compositor's business, so the module that
         // owns Spaces is asked rather than a copy of the answer kept here.
+        //
+        // One bar and one dock per monitor. Fullscreen and tiling are still
+        // asked of the focused workspace alone, so they hide or lower the pair
+        // on every monitor at once.
         if !self.spaces.fullscreen() {
-            w.insert(Window::Bar);
-            // Which dock: the low one peeks out from under a tiled window
-            // instead of covering its bottom edge. Asked of the module that
-            // owns the layout, for the same reason fullscreen is.
-            w.insert(if self.spaces.tiled() {
-                Window::DockLow
-            } else {
-                Window::Dock
-            });
+            for screen in self.spaces.monitors() {
+                w.insert(Window::Bar(screen));
+                // Which dock: the low one peeks out from under a tiled window
+                // instead of covering its bottom edge. Asked of the module that
+                // owns the layout, for the same reason fullscreen is.
+                w.insert(if self.spaces.tiled() {
+                    Window::DockLow(screen)
+                } else {
+                    Window::Dock(screen)
+                });
+            }
         }
+        // Everything else opens on the monitor in use, which is the one whose
+        // bar was just clicked.
+        let here = self.spaces.focused_monitor();
         if let Some(m) = self.menu {
-            w.insert(Window::Menu(m));
-            w.insert(Window::MenuBackdrop);
+            w.insert(Window::Menu(m, here));
+            w.insert(Window::MenuBackdrop(here));
         }
         if self.shot.is_open() {
-            w.insert(Window::Shot);
-            w.insert(Window::ShotBackdrop);
+            w.insert(Window::Shot(here));
+            w.insert(Window::ShotBackdrop(here));
         }
         if self.search.is_open() {
-            w.insert(Window::Search);
-            w.insert(Window::SearchBackdrop);
+            w.insert(Window::Search(here));
+            w.insert(Window::SearchBackdrop(here));
         }
         w
     }

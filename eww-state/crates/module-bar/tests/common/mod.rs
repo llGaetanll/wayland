@@ -27,6 +27,7 @@ use module_bar::EwwGen;
 use module_bar::MenuId;
 use module_bar::ServerId;
 use module_bar::StateBar;
+use module_bar::Window;
 use module_bar::EWW_GEN_VAR;
 use module_battery::Battery;
 use module_battery::EventBattery;
@@ -92,6 +93,9 @@ pub struct World {
     /// The compositor's windows, and which workspace is being looked at.
     clients: Vec<Client>,
     focused: WorkspaceId,
+    /// The compositor's monitors, by id, and the one the cursor is on.
+    monitors: Vec<i32>,
+    focused_monitor: i32,
     /// The thumbnails staged for minimized windows, so a test can see one
     /// taken and dropped again.
     thumbs: Vec<String>,
@@ -144,6 +148,8 @@ impl World {
             eww_starts: true,
             clients: Vec::new(),
             focused: WorkspaceId(1),
+            monitors: vec![0],
+            focused_monitor: 0,
             thumbs: Vec::new(),
             wifi_fails: false,
             held: Vec::new(),
@@ -315,6 +321,8 @@ impl World {
                         .find(|c| c.workspace == self.focused)
                         .map(|c| c.addr.clone()),
                     clients: self.clients.clone(),
+                    monitors: self.monitors.clone(),
+                    focused_monitor: self.focused_monitor,
                 };
                 vec![
                     Event::Spaces(EventSpaces::Sampled { id, snapshot }),
@@ -402,6 +410,18 @@ impl World {
             title: "Mozilla Firefox".to_string(),
             pid: 0,
         });
+        self.compositor_moved()
+    }
+
+    /// Monitors were plugged in or taken away, which the compositor announces.
+    pub fn set_monitors(&mut self, ids: &[i32]) -> &mut World {
+        self.monitors = ids.to_vec();
+        self.compositor_moved()
+    }
+
+    /// The cursor crossed onto another monitor, which the compositor announces.
+    pub fn focus_monitor(&mut self, id: i32) -> &mut World {
+        self.focused_monitor = id;
         self.compositor_moved()
     }
 
@@ -650,6 +670,11 @@ impl World {
             self.feed(&[Event::Shot(EventShot::Finished { id })]);
         }
         self
+    }
+
+    /// Whether this window, on this monitor, should be up.
+    pub fn has_window(&self, window: Window) -> bool {
+        self.bar.windows().contains(&window)
     }
 
     pub fn windows(&self) -> Vec<String> {

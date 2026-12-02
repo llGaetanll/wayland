@@ -9,60 +9,85 @@
 //! backwards and the full-screen click-catcher covers the panel: every click
 //! lands on the backdrop, the panel dismisses itself, and none of its buttons
 //! can ever be pressed.
+//!
+//! Every window names its monitor, by the compositor's id, because eww cannot
+//! leave the choice to the compositor: without one it asks GTK for a primary
+//! monitor, Wayland has none, and the open fails. The bar and the dock are on
+//! every monitor, one window each; everything else opens on the focused one.
 
 use crate::menu::MenuId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Window {
-    Bar,
-    Dock,
+    Bar(i32),
+    Dock(i32),
     /// The same dock, dropped below the bottom of the screen until only its top
     /// edge shows. Two windows rather than one that moves, because eww resolves
     /// a window's geometry when it is defined and never again.
-    DockLow,
+    DockLow(i32),
     /// Full-screen click-catcher shared by every bar dropdown.
-    MenuBackdrop,
-    Menu(MenuId),
+    MenuBackdrop(i32),
+    Menu(MenuId, i32),
     /// The screenshot preview's own click-catcher, deliberately separate so a
     /// click outside the preview leaves an open bar menu alone.
-    ShotBackdrop,
-    Shot,
+    ShotBackdrop(i32),
+    Shot(i32),
     /// The launcher's own click-catcher, separate for the same reason the
     /// screenshot preview's is.
-    SearchBackdrop,
-    Search,
+    SearchBackdrop(i32),
+    Search(i32),
 }
 
 impl Window {
-    pub fn name(self) -> String {
+    /// The `defwindow` in eww's config this is an instance of.
+    fn definition(self) -> String {
         match self {
-            Window::Bar => "bar".into(),
-            Window::Dock => "dock".into(),
-            Window::DockLow => "dock-low".into(),
-            Window::Menu(m) => m.window(),
-            Window::MenuBackdrop => "menu-backdrop".into(),
-            Window::Shot => "shot-menu".into(),
-            Window::ShotBackdrop => "shot-backdrop".into(),
-            Window::Search => "search".into(),
-            Window::SearchBackdrop => "search-backdrop".into(),
+            Window::Bar(_) => "bar".into(),
+            Window::Dock(_) => "dock".into(),
+            Window::DockLow(_) => "dock-low".into(),
+            Window::Menu(m, _) => m.window(),
+            Window::MenuBackdrop(_) => "menu-backdrop".into(),
+            Window::Shot(_) => "shot-menu".into(),
+            Window::ShotBackdrop(_) => "shot-backdrop".into(),
+            Window::Search(_) => "search".into(),
+            Window::SearchBackdrop(_) => "search-backdrop".into(),
         }
     }
 
-    /// Every window the bar may ever open. The runtime closes all of these at
-    /// startup before opening the desired set, so a leftover surface from a
-    /// previous daemon cannot survive as an unreapable orphan.
-    pub fn all() -> Vec<Window> {
-        let mut v = vec![
-            Window::Bar,
-            Window::Dock,
-            Window::DockLow,
-            Window::MenuBackdrop,
-        ];
-        v.extend(MenuId::ALL.into_iter().map(Window::Menu));
-        v.push(Window::Shot);
-        v.push(Window::ShotBackdrop);
-        v.push(Window::Search);
-        v.push(Window::SearchBackdrop);
-        v
+    fn screen(self) -> i32 {
+        match self {
+            Window::Bar(s)
+            | Window::Dock(s)
+            | Window::DockLow(s)
+            | Window::Menu(_, s)
+            | Window::MenuBackdrop(s)
+            | Window::Shot(s)
+            | Window::ShotBackdrop(s)
+            | Window::Search(s)
+            | Window::SearchBackdrop(s) => s,
+        }
+    }
+
+    /// The id eww knows the open window by, unique among open windows. A window
+    /// that is on every monitor at once needs the monitor in it; one that is
+    /// only ever open once keeps its definition's name, so moving it to another
+    /// monitor is a close and an open of the same id.
+    pub fn name(self) -> String {
+        match self {
+            Window::Bar(s) | Window::Dock(s) | Window::DockLow(s) => {
+                format!("{}-{s}", self.definition())
+            }
+            _ => self.definition(),
+        }
+    }
+
+    /// What `eww open-many` is given: `definition:id`, and the `--arg` that
+    /// tells the definition which monitor.
+    pub fn open_spec(self) -> (String, String) {
+        let id = self.name();
+        (
+            format!("{}:{id}", self.definition()),
+            format!("{id}:screen={}", self.screen()),
+        )
     }
 }

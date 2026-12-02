@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use module_bar::EwwGen;
 use module_bar::ServerId;
+use module_bar::Window;
 use module_bar::EWW_GEN_VAR;
 
 use crate::reconcile::EwwSink;
@@ -74,18 +75,19 @@ impl EwwCli {
     ///
     /// Asked because a command can time out after it worked: the server
     /// answers late rather than wrongly, and the windows are up either way.
-    fn are_open(&self, windows: &[String]) -> bool {
+    fn are_open(&self, windows: &[Window]) -> bool {
         let Some(listed) = self.query(&["active-windows"]) else {
             return false;
         };
-        // `<window_id>: <window_name>`, and we open every window under its own
-        // name, so the id is the name.
+        // `<window_id>: <window_name>`, and a window opened once per monitor
+        // shares its definition's name with the others, so it is the id that
+        // tells them apart.
         let up: Vec<&str> = listed
             .lines()
             .filter_map(|l| l.split_once(':'))
-            .map(|(_, name)| name.trim())
+            .map(|(id, _)| id.trim())
             .collect();
-        windows.iter().all(|w| up.contains(&w.as_str()))
+        windows.iter().all(|w| up.contains(&w.name().as_str()))
     }
 
     /// Ask the server something, and say what it said.
@@ -153,9 +155,14 @@ impl EwwSink for EwwCli {
         self.run(&args)
     }
 
-    fn open(&mut self, windows: &[String]) -> bool {
+    fn open(&mut self, windows: &[Window]) -> bool {
+        let specs: Vec<(String, String)> = windows.iter().map(|w| w.open_spec()).collect();
         let mut args = vec!["open-many"];
-        args.extend(windows.iter().map(String::as_str));
+        args.extend(specs.iter().map(|(spec, _)| spec.as_str()));
+        for (_, arg) in &specs {
+            args.push("--arg");
+            args.push(arg);
+        }
         // A slow open is still an open. Taking the exit status for the answer
         // would have us open the same window twice, and eww does not
         // deduplicate that — the second surface is one nothing can close.

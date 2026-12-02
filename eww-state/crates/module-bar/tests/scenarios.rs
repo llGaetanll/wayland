@@ -12,6 +12,7 @@ use module_audio::EventAudio;
 use module_bar::Event;
 use module_bar::MenuId;
 use module_bar::ModuleId;
+use module_bar::Window;
 use module_bluetooth::BtDevice;
 use module_bluetooth::BtSnapshot;
 use module_bluetooth::EventBluetooth;
@@ -306,7 +307,7 @@ fn the_screenshot_preview_and_the_bar_menus_ignore_each_other() {
 
     // And dismissing the bar menu leaves no screenshot windows behind.
     w.close_menu();
-    assert!(w.windows().iter().all(|n| n == "bar" || n == "dock"));
+    assert!(w.windows().iter().all(|n| n == "bar-0" || n == "dock-0"));
 }
 
 /// Mashing Print used to stack region selectors and overwrite the staged file.
@@ -358,15 +359,41 @@ fn an_abandoned_selection_stops_blocking_the_key() {
 fn bar_and_dock_never_get_stranded_by_fullscreen() {
     let mut w = World::new();
     w.open_window("0xa");
-    assert_eq!(w.windows(), ["bar", "dock"]);
+    assert_eq!(w.windows(), ["bar-0", "dock-0"]);
 
     for _ in 0..3 {
         w.set_fullscreen("0xa", true);
         assert!(w.windows().is_empty(), "both hide together");
 
         w.set_fullscreen("0xa", false);
-        assert_eq!(w.windows(), ["bar", "dock"], "and both come back");
+        assert_eq!(w.windows(), ["bar-0", "dock-0"], "and both come back");
     }
+}
+
+/// Every monitor gets its own bar and dock, and a monitor that goes away takes
+/// its pair with it.
+#[test]
+fn each_monitor_has_a_bar_and_a_dock() {
+    let mut w = World::new();
+    w.set_monitors(&[0, 1]);
+    assert_eq!(w.windows(), ["bar-0", "bar-1", "dock-0", "dock-1"]);
+
+    w.set_monitors(&[0]);
+    assert_eq!(w.windows(), ["bar-0", "dock-0"]);
+}
+
+/// A menu opens on the monitor in use, which is the one whose bar was clicked,
+/// and the bar there stays where it is.
+#[test]
+fn a_menu_opens_on_the_monitor_in_use() {
+    let mut w = World::new();
+    w.set_monitors(&[0, 1]);
+    w.focus_monitor(1);
+    w.menu(MenuId::Volume);
+    assert!(w.has_window(Window::Menu(MenuId::Volume, 1)));
+    assert!(w.has_window(Window::MenuBackdrop(1)));
+    assert!(!w.has_window(Window::Menu(MenuId::Volume, 0)));
+    assert!(w.has_window(Window::Bar(0)) && w.has_window(Window::Bar(1)));
 }
 
 /// A tiled window owns its bottom edge, so the dock trades places with the
@@ -375,13 +402,13 @@ fn bar_and_dock_never_get_stranded_by_fullscreen() {
 fn the_dock_drops_below_a_tiled_window() {
     let mut w = World::new();
     w.open_window("0xa");
-    assert_eq!(w.windows(), ["bar", "dock"]);
+    assert_eq!(w.windows(), ["bar-0", "dock-0"]);
 
     w.set_tiled("0xa", true);
-    assert_eq!(w.windows(), ["bar", "dock-low"], "never both docks");
+    assert_eq!(w.windows(), ["bar-0", "dock-low-0"], "never both docks");
 
     w.set_tiled("0xa", false);
-    assert_eq!(w.windows(), ["bar", "dock"]);
+    assert_eq!(w.windows(), ["bar-0", "dock-0"]);
 }
 
 /// Hiding for a fullscreen Space wins over the tiled position: neither dock is
@@ -391,7 +418,7 @@ fn a_fullscreen_space_hides_the_low_dock_too() {
     let mut w = World::new();
     w.open_window("0xa");
     w.set_tiled("0xa", true);
-    assert_eq!(w.windows(), ["bar", "dock-low"]);
+    assert_eq!(w.windows(), ["bar-0", "dock-low-0"]);
 
     w.set_fullscreen("0xa", true);
     assert!(w.windows().is_empty());
@@ -414,7 +441,7 @@ fn a_fullscreen_window_gets_a_space_and_gives_it_back() {
 
     w.set_fullscreen("0xa", false);
     assert_eq!(w.workspace_of("0xa"), Some(1), "back where it came from");
-    assert_eq!(w.windows(), ["bar", "dock"]);
+    assert_eq!(w.windows(), ["bar-0", "dock-0"]);
 }
 
 /// The compositor re-emits fullscreen while a window is being moved, and that
@@ -448,7 +475,7 @@ fn closing_a_window_inside_a_space_comes_home_first() {
     assert_eq!(w.workspace_of("0xa"), Some(1), "the other one is untouched");
 
     w.compositor_moved();
-    assert_eq!(w.windows(), ["bar", "dock"], "and the bar is back");
+    assert_eq!(w.windows(), ["bar-0", "dock-0"], "and the bar is back");
 }
 
 /// Opening a menu should cost a refresh; leaving it open should cost the faster

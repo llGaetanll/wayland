@@ -21,16 +21,16 @@
       (button :class "shot-btn" :onclick "eww-state shot discard"
         (label :show-truncated false :text "Discard")))))
 
-(defwindow shot-menu
-  :monitor 0
+(defwindow shot-menu [screen]
+  :monitor screen
   :geometry (geometry :anchor "top right" :x "10px" :y "5px")   ;; 8 / 4 pt x 1.25
   :stacking "overlay"
   :focusable false
   (shot-panel))
 
 ;; Its own click-catcher, so a click outside leaves any bar menu alone.
-(defwindow shot-backdrop
-  :monitor 0
+(defwindow shot-backdrop [screen]
+  :monitor screen
   :geometry (geometry :width "100%" :height "100%" :anchor "center")
   :stacking "overlay"
   :focusable false
