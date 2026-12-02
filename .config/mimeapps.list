@@ -1,0 +1,29 @@
+[Default Applications]
+application/pdf=okularApplication_pdf.desktop
+application/x-gzpdf=okularApplication_pdf.desktop
+application/x-bzpdf=okularApplication_pdf.desktop
+image/png=oculante.desktop
+image/heic=oculante.desktop
+image/heif=oculante.desktop
+image/heic-sequence=oculante.desktop
+image/heif-sequence=oculante.desktop
+image/jpeg=oculante.desktop
+image/webp=oculante.desktop
+image/gif=oculante.desktop
+image/jxl=oculante.desktop
+image/x-icon=oculante.desktop
+x-scheme-handler/http=firefox.desktop
+x-scheme-handler/https=firefox.desktop
+x-scheme-handler/ftp=firefox.desktop
+x-scheme-handler/chrome=firefox.desktop
+x-scheme-handler/about=firefox.desktop
+x-scheme-handler/unknown=firefox.desktop
+text/html=firefox.desktop
+application/xhtml+xml=firefox.desktop
+application/xml=firefox.desktop
+text/xml=firefox.desktop
+application/rss+xml=firefox.desktop
+application/rdf+xml=firefox.desktop
+
+[Added Associations]
+image/png=oculante.desktop;

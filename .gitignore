@@ -4,3 +4,6 @@
 
 # Cargo build output for eww-state.
 eww-state/target/
+
+# Cloned by .zshrc on first run.
+.config/zsh/plugins/
