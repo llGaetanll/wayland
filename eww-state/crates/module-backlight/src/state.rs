@@ -10,9 +10,21 @@ use crate::event::EventBacklight;
 /// Never go below this: a 0% backlight is a black screen with no way back.
 const MIN: u8 = 1;
 
+/// Whether there is a backlight to drive.
+#[derive(Clone, Copy, Debug, Default)]
+enum Device {
+    /// Not sampled yet. Hidden meanwhile, so a desktop never flashes an icon.
+    #[default]
+    Unsampled,
+    /// None on this machine. Final: a backlight does not appear mid-session.
+    Missing,
+    Found,
+}
+
 #[derive(Clone, Debug)]
 pub struct StateBacklight {
     cfg: ConfigBacklight,
+    device: Device,
     percent: u8,
     /// See the note in `module-audio` — the same stale-sample guard, and the
     /// same collapse of a drag's worth of events into one command.
@@ -25,6 +37,7 @@ impl Default for StateBacklight {
     fn default() -> Self {
         StateBacklight {
             cfg: ConfigBacklight::default(),
+            device: Device::Unsampled,
             percent: MIN,
             wanted: None,
             inflight: 0,
@@ -45,6 +58,11 @@ impl StateBacklight {
             cfg,
             ..StateBacklight::default()
         }
+    }
+
+    /// Whether the bar shows brightness at all.
+    pub fn present(&self) -> bool {
+        matches!(self.device, Device::Found)
     }
 
     pub fn percent(&self) -> u8 {
@@ -72,14 +90,22 @@ impl Module for StateBacklight {
     fn handle_event(&mut self, event: &EventBacklight) {
         match event {
             EventBacklight::Due => self.want_sample = true,
+            // Nothing to set, and a brightness key on a desktop is no reason
+            // to run brightnessctl against nothing.
+            EventBacklight::Set { .. } if matches!(self.device, Device::Missing) => {}
             EventBacklight::Set { percent } => {
                 self.percent = (*percent).clamp(MIN, 100);
                 self.wanted = Some(self.percent);
             }
             EventBacklight::Observed { percent } => {
+                self.device = Device::Found;
                 if self.inflight == 0 && self.wanted.is_none() {
                     self.percent = (*percent).clamp(MIN, 100);
                 }
+            }
+            EventBacklight::Missing => {
+                self.device = Device::Missing;
+                self.wanted = None;
             }
             EventBacklight::Finished => {
                 self.inflight = self.inflight.saturating_sub(1);
@@ -89,6 +115,10 @@ impl Module for StateBacklight {
     }
 
     fn emit_actions(&mut self, actions: &mut Vec<ActionBacklight>) -> Option<()> {
+        if matches!(self.device, Device::Missing) {
+            self.want_sample = false;
+            return None;
+        }
         if let Some(percent) = self.wanted.take() {
             self.inflight += 1;
             self.want_sample = false;
@@ -101,11 +131,15 @@ impl Module for StateBacklight {
     }
 
     fn vars(&self, out: &mut WireVars) {
+        out.set("bri_present", self.present());
         out.set("bri_pct", self.percent);
         out.set("bri_icon", self.icon());
     }
 
     fn poll_interval(&self) -> Option<u32> {
-        Some(self.cfg.poll)
+        match self.device {
+            Device::Missing => None,
+            Device::Unsampled | Device::Found => Some(self.cfg.poll),
+        }
     }
 }

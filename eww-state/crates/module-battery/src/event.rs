@@ -18,6 +18,9 @@ pub enum EventBattery {
         /// beside it would be a second one.
         history: Vec<HistPoint>,
     },
+    /// There is no battery to read: a desktop. Said outright rather than sent
+    /// as an empty reading, which would be a fabricated 0%.
+    Missing,
     /// The panel came into or out of view. Both halves of the panel are
     /// expensive — the chart is a render, the list is a timed sample of every
     /// process on the machine — and neither is worth anything off screen.

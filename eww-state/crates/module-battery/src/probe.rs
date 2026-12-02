@@ -1,6 +1,7 @@
 //! Reading the pack, the chart's ring, and what the machine is busy with.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::time::Duration;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
@@ -20,6 +21,11 @@ const USER_HZ: u64 = 100;
 
 /// Read the pack and fold the reading into the ring.
 pub fn sample(history: &str, span: u64, every: u64) -> EventBattery {
+    // Checked before anything is read, so a machine with no battery does not
+    // write a 0% point into the ring every minute.
+    if !Path::new(SYSFS).exists() {
+        return EventBattery::Missing;
+    }
     let reading = read_pack();
     let now = unix_now();
     let point = HistPoint {

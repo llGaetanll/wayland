@@ -10,5 +10,7 @@ pub enum EventBacklight {
     Observed {
         percent: u8,
     },
+    /// No backlight on this machine: a desktop, whose monitors set their own.
+    Missing,
     Finished,
 }

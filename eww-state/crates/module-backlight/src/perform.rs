@@ -8,7 +8,10 @@ pub fn perform(action: &ActionBacklight) -> Option<EventBacklight> {
     match action {
         ActionBacklight::Sample => probe::sample(),
         ActionBacklight::Set { percent } => {
-            exec::ok("brightnessctl", &["set", &format!("{percent}%")]);
+            exec::ok(
+                "brightnessctl",
+                &["--class=backlight", "set", &format!("{percent}%")],
+            );
             Some(EventBacklight::Finished)
         }
     }

@@ -2,11 +2,25 @@
 
 use crate::event::EventBacklight;
 
+const SYSFS: &str = "/sys/class/backlight";
+
 pub fn sample() -> Option<EventBacklight> {
-    let out = exec::out("brightnessctl", &["-m"])?;
+    // Checked first, and brightnessctl held to the backlight class: without a
+    // backlight it can pick another device, such as a keyboard LED, and the
+    // bar would show that LED's level as the screen's.
+    if !has_backlight() {
+        return Some(EventBacklight::Missing);
+    }
+    let out = exec::out("brightnessctl", &["--class=backlight", "-m"])?;
     Some(EventBacklight::Observed {
         percent: parse(&out)?,
     })
+}
+
+fn has_backlight() -> bool {
+    std::fs::read_dir(SYSFS)
+        .map(|mut entries| entries.next().is_some())
+        .unwrap_or(false)
 }
 
 /// `brightnessctl -m` prints `device,class,current,percent,max`.

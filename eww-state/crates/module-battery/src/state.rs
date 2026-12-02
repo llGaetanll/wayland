@@ -17,13 +17,23 @@ use crate::model::Reading;
 use crate::svg;
 use crate::wire_fmt;
 
+/// What the last sample found.
+#[derive(Clone, Debug, Default)]
+enum Pack {
+    /// No sample yet. There is no such thing as a reading we have not taken,
+    /// and a default one is a fabricated 0%.
+    #[default]
+    Unsampled,
+    /// No battery on this machine. Final: packs do not appear mid-session.
+    Missing,
+    Read(Reading),
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct StateBattery {
     cfg: ConfigBattery,
     jobs: Jobs,
-    /// `None` until the first sample. There is no such thing as a reading we
-    /// have not taken, and a default one is a fabricated 0%.
-    reading: Option<Reading>,
+    pack: Pack,
     history: Vec<HistPoint>,
     procs: Vec<Proc>,
     /// Dock ids and their icons, handed down by the parent. This module does
@@ -100,8 +110,21 @@ impl StateBattery {
         self.owners = owners;
     }
 
+    fn reading(&self) -> Option<&Reading> {
+        match &self.pack {
+            Pack::Read(reading) => Some(reading),
+            Pack::Unsampled | Pack::Missing => None,
+        }
+    }
+
     pub fn level(&self) -> Option<Battery> {
-        self.reading.as_ref().map(|r| r.battery)
+        self.reading().map(|r| r.battery)
+    }
+
+    /// Whether the bar shows a battery at all. False until the first sample,
+    /// so a machine without one never flashes an empty pill.
+    pub fn present(&self) -> bool {
+        matches!(self.pack, Pack::Read(_))
     }
 
     /// The pill's path, or nothing while there is no pill to point at.
@@ -121,7 +144,7 @@ impl StateBattery {
     /// What the panel says next to the estimate. Charging and discharging are
     /// different questions, and one label for both would be wrong half the time.
     fn detail(&self) -> WireJson {
-        let reading = self.reading.clone().unwrap_or_default();
+        let reading = self.reading().cloned().unwrap_or_default();
         let charging = reading.battery.charging;
         WireJson::Obj(vec![
             ("percent", WireJson::Int(reading.battery.percent.into())),
@@ -170,8 +193,12 @@ impl Module for StateBattery {
                 self.want_procs = self.want_procs || self.menu_open;
             }
             EventBattery::Observed { reading, history } => {
-                self.reading = Some(reading.clone());
+                self.pack = Pack::Read(reading.clone());
                 self.history = history.clone();
+            }
+            EventBattery::Missing => {
+                self.pack = Pack::Missing;
+                self.history.clear();
             }
             EventBattery::MenuOpened => {
                 self.menu_open = true;
@@ -214,6 +241,11 @@ impl Module for StateBattery {
     }
 
     fn emit_actions(&mut self, actions: &mut Vec<ActionBattery>) -> Option<()> {
+        if matches!(self.pack, Pack::Missing) {
+            self.want_sample = false;
+            self.want_procs = false;
+            return None;
+        }
         if std::mem::take(&mut self.want_sample) {
             actions.push(ActionBattery::Sample {
                 history: self.cfg.history.clone(),
@@ -267,6 +299,7 @@ impl Module for StateBattery {
 
     fn vars(&self, out: &mut WireVars) {
         let level = self.level().unwrap_or_default();
+        out.set("batt_present", self.present());
         out.set("batt_icon", self.icon());
         out.set("batt_pct", level.percent);
         out.set("batt_charging", level.charging);
@@ -292,6 +325,9 @@ impl Module for StateBattery {
     }
 
     fn poll_interval(&self) -> Option<u32> {
+        if matches!(self.pack, Pack::Missing) {
+            return None;
+        }
         // An open panel is a live ranking and a moving estimate; a closed one is
         // a pill that changes a percent every few minutes.
         Some(if self.menu_open {

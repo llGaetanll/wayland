@@ -7,6 +7,10 @@
 (defvar bt_icon "")
 (defvar batt_icon "")
 (defvar batt_pct 0)
+;; False on a machine without the hardware, and until the first sample says
+;; otherwise, so a desktop never shows a battery or brightness item.
+(defvar bri_present false)
+(defvar batt_present false)
 
 ;; :spacing 0 is deliberate — the gap is .sicon's padding, so it sits inside each
 ;; button and stays clickable rather than being a dead zone.
@@ -14,7 +18,7 @@
   (box :class "status" :space-evenly false :valign "center" :spacing 0
     ;; macOS order: speaker, Bluetooth, battery, Wi-Fi, clock. Brightness has no
     ;; menu bar item there at all, so it goes to the far left, out of the way.
-    (button :class "sicon" :onclick "eww-state menu toggle brightness"
+    (button :class "sicon" :visible bri_present :onclick "eww-state menu toggle brightness"
       (box :class "status-icon" :style "background-image: url('${bri_icon}');"))
     (button :class "sicon" :onclick "eww-state menu toggle volume"
       (box :class "status-icon" :style "background-image: url('${vol_icon}');"))
@@ -26,7 +30,7 @@
     ;; outer carries the run's spacing, the inner is exactly the glyph. That
     ;; padding stays on .batt-slot, where it is measured against the glyph;
     ;; the button is transparent and only carries the click.
-    (button :class "batt-btn" :onclick "eww-state menu toggle battery"
+    (button :class "batt-btn" :visible batt_present :onclick "eww-state menu toggle battery"
       (box :class "batt-slot" :valign "center" :space-evenly false :spacing 0
         (label :class "batt-pct" :valign "center" :text "${batt_pct}%")
         (box :class "batt-icon" :valign "center"
